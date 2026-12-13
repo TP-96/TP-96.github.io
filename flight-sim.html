@@ -1538,7 +1538,8 @@
       // handling: control power builds up to vRef (m/s); roll rate limit (rad/s); pitch-rate authority; static stability
       aerobatic: false, aNeg: -0.2,   // assist limits bank to ~65°; most negative angle of attack the assist allows
       vRef: 38, vSlow: 34, vMin: 25, rollMax: 1.1, rollK: 0.0165, pitchK: 0.75, stab: 3.2, aTrim0: 0.05, fbw: false,
-      vRotate: 22, thetaMax: 0.24, vTouchMax: 72, gearH: 1.24, runway: R0624, range: 3700,
+      vRotate: 22, thetaMax: 0.24, vTouchMax: 41,   // vTouchMax in m/s (≈ 80 kt)
+      gearH: 1.24, runway: R0624, range: 3700,
       cam: 1, eye: [0.55, 0.55], shadow: [5.2, 3.2], debris: [0xf0ede8, 0xF45D00, 0x1c1c1c],
       hint: 'Runway 06 · hold <kbd>R</kbd> for full throttle · at 55 kt ease back with <kbd>S</kbd> / <kbd>↓</kbd>',
       numbers: [['Stall, clean', '53 kt'], ['Rotate', '55 kt'], ['Best climb', '74 kt'], ['Best glide', '68 kt'], ['Never exceed', '163 kt'], ['Load limits', '+3.8 / −1.52 g']],
@@ -1568,7 +1569,8 @@
       vne: 800, mMax: 2.25,     // knots equivalent airspeed, and Mach limit
       aerobatic: true, aNeg: -0.35,   // fully aerobatic: any bank, inverted flight; −20° angle-of-attack limit
       vRef: 80, vSlow: 66, vMin: 45, rollMax: 3.5, rollK: 0.024, pitchK: 1.4, stab: 3.6, aTrim0: 0.08, fbw: true,
-      vRotate: 58, thetaMax: 0.24, vTouchMax: 100, gearH: 1.95, runway: R0826, range: 12000,
+      vRotate: 58, thetaMax: 0.24, vTouchMax: 85,   // vTouchMax in m/s (≈ 165 kt)
+      gearH: 1.95, runway: R0826, range: 12000,
       cam: 1.75, eye: [0.95, 5.6], shadow: [7.2, 9.6], debris: [0x8b9298, 0x5d6268, 0xF45D00],
       hint: 'Runway 08 · hold <kbd>R</kbd> — past 85% the afterburners light · at 125 kt ease back with <kbd>S</kbd> / <kbd>↓</kbd>',
       numbers: [['Stall, 1 g', '110 kt'], ['Rotate', '125 kt'], ['Approach', '140–150 kt'], ['Supercruise', 'Mach 1.6'], ['Top speed', 'Mach 2.25 high · 800 kt low'], ['Load limits', '+9 / −3 g'], ['Thrust / weight', '1.27 with afterburner']],
@@ -1613,7 +1615,7 @@
   const s = {
     pos: new THREE.Vector3(), vel: new THREE.Vector3(), q: new THREE.Quaternion(),
     throttle: 0, spool: 0, a: 340, mach: 0, grounded: true, stalled: false, gLoad: 1, alpha: 0,
-    nextRing: 0, time: 0, timing: false, mode: 'course', crashed: false
+    nextRing: 0, time: 0, simT: 0, timing: false, mode: 'course', crashed: false
   };
   const ctl = { pitch: 0, roll: 0, yaw: 0 };   // smoothed control positions, -1..1
   const fwd = new THREE.Vector3(), up = new THREE.Vector3(), right = new THREE.Vector3();
@@ -1653,6 +1655,7 @@
 
   function step(dt) {
     readInput(dt);
+    s.simT += dt;
     prevPos.copy(s.pos);
     axes();
     const rho = isaRho(s.pos.y);
@@ -1707,7 +1710,8 @@
     force.addScaledVector(right, -qd * AC.S * AC.CYbeta * beta);   // fuselage side force
     const thrust = engineThrust(V, rho);
     force.addScaledVector(fwd, thrust);
-    s.gLoad = lift / (AC.mass * AC.g);
+    // load factor across the flight path: lift plus the part of the thrust acting normal to it
+    s.gLoad = (lift + thrust * Math.sin(alpha)) / (AC.mass * AC.g);
     // specific force (what the pilot feels): sideways part over the "down into the seat" part moves the ball
     {
       const fy = (force.x * right.x + (force.y + AC.mass * AC.g) * right.y + force.z * right.z);
@@ -1755,8 +1759,9 @@
     if (settings.assist || AC.fbw) {
       // envelope protection: stay below the stall and inside the airframe's g limits
       const qS = Math.max(qd * AC.S, 1), W = AC.mass * AC.g;
-      const aMax = Math.min(AC.aStall - 0.05, (AC.nMax * W / qS - AC.CL0) / CLa);
-      const aMin = Math.max(AC.aNeg, (AC.nMin * W / qS - AC.CL0) / CLa);
+      const Tn = thrust * Math.sin(alpha);   // thrust carries part of the load, so lift may only make up the rest
+      const aMax = Math.min(AC.aStall - 0.05, ((AC.nMax * W - Tn) / qS - AC.CL0) / CLa);
+      const aMin = Math.max(AC.aNeg, ((AC.nMin * W - Tn) / qS - AC.CL0) / CLa);
       cmd = Math.min(cmd, Math.max(0, (aMax - aTrim) * STAB));
       cmd = Math.max(cmd, Math.min(0, (aMin - aTrim) * STAB));
       const p = pitchRad();
@@ -1773,7 +1778,8 @@
     let rollRate = -rollIn * Math.min(AC.rollMax, AC.rollK * V * Math.sqrt(rho / 1.225)) - pathRate.dot(fwd);
     // (the jet only levels its wings from gentle banks; past 60° — or upside down — it holds the attitude you left it in)
     if (settings.assist && Math.abs(ctl.roll) < 0.08 && (!AC.aerobatic || Math.abs(roll) < 1.05)) rollRate += THREE.MathUtils.clamp(roll, -1.2, 1.2) * 0.9 * eff;
-    if (s.stalled) { rollRate += Math.sin(performance.now() * 0.0037) * 0.4; pitchRate -= 0.25; }
+    if (s.stalled) { rollRate += Math.sin(s.simT * 3.7) * 0.4;   // sim clock, not wall clock, so runs are repeatable
+    pitchRate -= 0.25; }
     // gravity pulls the nose down when there is little airflow to hold it
     if (V < AC.vMin) pitchRate -= (1 - V / AC.vMin) * 0.6 * Math.cos(pitchRad());
     // fly-by-wire rolls about the flight path (the stability axis) rather than the fuselage, so a fast roll
@@ -1895,7 +1901,7 @@
     s.q.setFromEuler(new THREE.Euler(0, -rw.hdg, 0, 'YXZ'));
     s.spool = 0; s.mach = 0; s.a = isaA(rw.h); s.parkBrake = true; s.brake = true;
     s.throttle = 0; s.grounded = true; s.stalled = false; s.crashed = false; s.gLoad = 1; s.ias = 0; s.turnRate = 0; s.ball = 0; s.slipRatio = 0;
-    s.nextRing = 0; s.time = 0; s.timing = false;
+    s.nextRing = 0; s.time = 0; s.simT = 0; s.timing = false;
     ctl.pitch = ctl.roll = ctl.yaw = 0;
     plane.group.visible = true; shadow.visible = true;
     clearDebris();
@@ -2007,10 +2013,12 @@
   const debris = [];
   const debrisGeo = new THREE.BoxGeometry(1, 1, 1);
   const fireMat = new THREE.MeshBasicMaterial({ color: 0xff8a2a, transparent: true, opacity: 0.9, depthWrite: false });
-  let fireball = null;
+  const fireGeo = new THREE.SphereGeometry(1, 16, 12);   // shared; never re-created per crash
+  let fireball = null, debrisMats = [];
   function explode() {
     plane.group.visible = false; shadow.visible = false;
-    const mats = AC.debris.map(c => new THREE.MeshLambertMaterial({ color: c }));
+    clearDebris();
+    const mats = debrisMats = AC.debris.map(c => new THREE.MeshLambertMaterial({ color: c }));
     for (let i = 0; i < 38; i++) {
       const m = new THREE.Mesh(debrisGeo, mats[i % 3]);
       m.scale.set(0.3 + Math.random() * 1.2, 0.1 + Math.random() * 0.3, 0.3 + Math.random() * 1.0);
@@ -2019,7 +2027,7 @@
       m.userData.r = new THREE.Vector3(Math.random() * 8, Math.random() * 8, Math.random() * 8);
       scene.add(m); debris.push(m);
     }
-    fireball = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), fireMat.clone());
+    fireball = new THREE.Mesh(fireGeo, fireMat.clone());
     fireball.position.copy(s.pos); fireball.userData.t = 0; scene.add(fireball);
     crashPoint.copy(s.pos);
   }
@@ -2043,7 +2051,9 @@
   function clearDebris() {
     for (const m of debris) scene.remove(m);
     debris.length = 0;
-    if (fireball) { scene.remove(fireball); fireball = null; }
+    for (const m of debrisMats) m.dispose();
+    debrisMats = [];
+    if (fireball) { scene.remove(fireball); fireball.material.dispose(); fireball = null; }
   }
 
   // ════════════════════════════════════════════════════════════════════
@@ -2559,7 +2569,7 @@
 
   // test hook (only with ?debug in the URL)
   if (new URLSearchParams(location.search).has('debug')) {
-    window.__fs = { THREE, ringNormals, RUNWAYS, onRunway, holds, windsocks, dbg, camera, get plane() { return plane; }, AC, AIRCRAFT, setAircraft, engineThrust, isaA, isaRho, s, ctl, keys, touch, course, RWY, settings, get phase() { return phase; }, step, startFlight, terrainH, axes, pitchRad, rollRad, headingRad, toMenu, setCam: m => camMode = m };
+    window.__fs = { THREE, scene, ringNormals, RUNWAYS, onRunway, holds, windsocks, dbg, camera, get plane() { return plane; }, AC, AIRCRAFT, setAircraft, engineThrust, isaA, isaRho, s, ctl, keys, touch, course, RWY, settings, get phase() { return phase; }, step, startFlight, terrainH, axes, pitchRad, rollRad, headingRad, toMenu, setCam: m => camMode = m };
   }
   </script>
 </body>
