@@ -348,6 +348,37 @@
     air('f22', 20000, 600, { thr: 1 }); clearAP(); stepN(120 * 60, () => stick({ hT: 20000 }));
     ok('F-22 at 65,000 ft: stable, finite, Mach readout sensible', !nan() && within(s.mach, 1, 2.6), `Mach ${s.mach.toFixed(2)}, ${(s.pos.y * FT).toFixed(0)} ft`);
   }
+  // touchdown speed limits are in m/s: a touchdown far above approach speed is a crash
+  for (const [id, rw, kt] of [['c172', 1, 110], ['f22', 0, 190]]) {
+    const fast = touchdown(id, rw, kt, 300, 0);
+    ok(`${id}: ${kt} kt touchdown is too fast`, /too fast/.test(fast), fast);
+  }
+  // the load factor counts the thrust acting across the flight path, not lift alone
+  {
+    air('f22', 3000, 120, { thr: 1 }); s.q.setFromEuler(new THREE.Euler(0.35, 0, 0, 'YXZ')); F.axes();
+    stepN(1);
+    const T = F.engineThrust(V(), F.isaRho(s.pos.y)), qd = 0.5 * F.isaRho(s.pos.y) * V() * V();
+    const CL = F.AC.CL0 + F.AC.CLa * s.alpha;
+    const n = (qd * F.AC.S * CL + T * Math.sin(s.alpha)) / (F.AC.mass * G);
+    ok('g readout includes thrust: n = (L + T·sin α) / mg', Math.abs(s.gLoad - n) < 0.05 && T * Math.sin(s.alpha) > 0.1 * F.AC.mass * G, `${s.gLoad.toFixed(2)} g vs ${n.toFixed(2)} g`);
+  }
+  // the physics is repeatable: the same inputs give the same flight, stall buffet included
+  {
+    const run = () => { air('c172', 1500, 30, { thr: 0.3 }); stepN(120 * 8, () => { F.touch.y = 1; }); return [s.pos.x, s.pos.y, s.pos.z, s.stalled]; };
+    const a = run(), b = run();
+    ok('deterministic: two identical stalled runs end in the same place', a.every((v, i) => v === b[i]) && a[3] !== undefined, `Δ ${Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]).toExponential(1)} m`);
+  }
+  // crashing does not pile up GPU resources: debris and fireball materials are disposed, the fireball geometry is shared
+  {
+    const crashOnce = () => { air('c172', 2, 50); s.vel.set(0, -10, -50); stepN(120); };   // 2 m over the sea, descending: splash
+    const wreck = () => F.scene.children.filter(o => o.isMesh && (o.geometry.type === 'SphereGeometry' && o.material.transparent || o.material.type === 'MeshLambertMaterial' && o.geometry.type === 'BoxGeometry' && o.userData.v));
+    crashOnce();
+    const w1 = wreck(), mats = new Set(w1.map(o => o.material)), geo1 = w1.find(o => o.geometry.type === 'SphereGeometry')?.geometry;
+    let disposed = 0; mats.forEach(m => m.addEventListener('dispose', () => disposed++));
+    crashOnce();
+    const geo2 = wreck().find(o => o.geometry.type === 'SphereGeometry')?.geometry;
+    ok('crashes free their debris and fireball materials and reuse the fireball geometry', s.crashed && mats.size >= 4 && disposed === mats.size && geo1 && geo1 === geo2, `${disposed}/${mats.size} materials disposed, geometry shared ${geo1 === geo2}`);
+  }
   // rings: flying through the centre of the next ring counts it, flying beside it does not
   {
     const c = F.course[0], n = F.ringNormals[0];
