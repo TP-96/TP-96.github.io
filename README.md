@@ -7,5 +7,6 @@ Main Pages include
        - Blackjack
        - 2048
        - Flight Simulator
+       - Train Simulator
          
 Version 2.5
