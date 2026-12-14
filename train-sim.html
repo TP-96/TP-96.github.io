@@ -1279,7 +1279,7 @@
   // track: ballast, rails, sleepers
   sweep([[-3.3, -0.78], [-1.9, -0.22], [1.9, -0.22], [3.3, -0.78]], -40, ROUTE.L + 40, 6, '#8a8174');
   const RAIL_W = 0.7175;
-  const railMat = new THREE.MeshLambertMaterial({ color: '#8f8a84' });
+  const railMat = new THREE.MeshLambertMaterial({ color: '#b5b0a8', side: THREE.DoubleSide });   // swept strips have no consistent outward winding
   for (const sg of [-1, 1]) sweep([[sg * RAIL_W - 0.036, -0.17], [sg * RAIL_W - 0.036, 0], [sg * RAIL_W + 0.036, 0], [sg * RAIL_W + 0.036, -0.17]], -20, ROUTE.L + 20, 4, railMat);
   {
     const SP = 0.65, n = Math.floor((ROUTE.L + 30) / SP);

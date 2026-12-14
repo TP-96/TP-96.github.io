@@ -1,5 +1,6 @@
 """End-to-end checks of train-sim.html in the real game loop: menus, controls, HUD, overlays, persistence, mobile."""
-import sys, time, os
+import sys, time, os, io
+from PIL import Image
 from harness import *
 res = []
 def check(name, cond, detail=''):
@@ -31,6 +32,15 @@ with sync_playwright() as pw:
     check('EMU waits at Harbour Street with B3 applied', abs(st('s') - 300) < 1e-9 and st('handle') == -3 and ev("document.getElementById('h-handle').textContent").startswith('B3'))
     time.sleep(1.5)
     check('it stays put on the brake', abs(st('s') - 300) < 1e-9 and st('v') == 0)
+    # both rails render in the cab view: along a row near the bottom, count bright (steel) runs between the dark sleepers
+    ev("(() => { const s = window.__ts.sim.st; s.s = 1600; })()"); time.sleep(0.6)
+    im = Image.open(io.BytesIO(pg.locator('#stage').screenshot())).convert('L'); W, H = im.size
+    rails = []
+    for y in (int(H * 0.9), int(H * 0.94)):
+        br = [im.getpixel((x, y)) > 115 for x in range(int(W * 0.35), int(W * 0.65))]
+        rails.append(sum(1 for i in range(1, len(br)) if br[i] and not br[i - 1]))
+    check('cab view shows both rails', rails == [2, 2], rails)
+    ev("(() => { const s = window.__ts.sim.st; s.s = 300; })()"); time.sleep(0.3)
     check('hint tells a new driver how to start', 'release the brakes' in ev("document.getElementById('hint').textContent"))
     t0 = st('t'); w0 = time.time(); time.sleep(3); rate = (st('t') - t0) / (time.time() - w0)
     check('the simulation clock runs in real time', 0.6 < rate < 1.1, f'{rate:.2f} s of sim per second')
