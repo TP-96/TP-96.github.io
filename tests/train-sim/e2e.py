@@ -36,7 +36,7 @@ with sync_playwright() as pw:
     ev("(() => { const s = window.__ts.sim.st; s.s = 1600; })()"); time.sleep(0.6)
     im = Image.open(io.BytesIO(pg.locator('#stage').screenshot())).convert('L'); W, H = im.size
     rails = []
-    for y in (int(H * 0.9), int(H * 0.94)):
+    for y in (int(H * 0.68), int(H * 0.72)):
         br = [im.getpixel((x, y)) > 115 for x in range(int(W * 0.35), int(W * 0.65))]
         rails.append(sum(1 for i in range(1, len(br)) if br[i] and not br[i - 1]))
     check('cab view shows both rails', rails == [2, 2], rails)
