@@ -1,0 +1,2027 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Train Sim — Tanmay Poddar</title>
+<link rel="icon" type="image/png" href="favicon.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Crimson+Pro:ital,wght@0,300;0,400;1,300&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet"/>
+  <style>
+    :root {
+      --orange: #F45D00;
+      --bg: #0d0d0d;
+      --surface: #141414;
+      --text: #f0ede8;
+      --muted: #7a7570;
+      --border: #2a2a2a;
+      --highlight: rgba(244, 93, 0, 0.08);
+      --highlight-strong: rgba(244, 93, 0, 0.18);
+      --hud: rgba(13,13,13,0.55);
+    }
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Crimson Pro', Georgia, serif;
+      overflow-x: hidden;
+    }
+
+    /* ── NAV (same as the other game pages) ── */
+    nav {
+      position: fixed;
+      top: 0; left: 0; right: 0;
+      z-index: 100;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 1.2rem 3rem;
+      border-bottom: 1px solid var(--border);
+      background: rgba(13,13,13,0.85);
+      backdrop-filter: blur(12px);
+    }
+    .nav-logo {
+      font-family: 'Bebas Neue', sans-serif;
+      font-size: 1.4rem;
+      letter-spacing: 0.12em;
+      color: var(--orange);
+      text-decoration: none;
+    }
+    .nav-links { display: flex; gap: 2.5rem; list-style: none; }
+    .nav-links a {
+      font-family: 'DM Mono', monospace;
+      font-size: 0.75rem;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--muted);
+      text-decoration: none;
+      transition: color 0.2s;
+    }
+    .nav-links a:hover, .nav-links a.active { color: var(--orange); }
+
+    /* ── PAGE HEADER ── */
+    .sim-header {
+      max-width: 1400px;
+      margin: 0 auto;
+      padding: 7rem 3rem 1.6rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 2rem;
+      flex-wrap: wrap;
+    }
+    .eyebrow {
+      font-family: 'DM Mono', monospace;
+      font-size: 0.7rem;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: var(--orange);
+      margin-bottom: 0.6rem;
+    }
+    .sim-title {
+      font-family: 'Bebas Neue', sans-serif;
+      font-size: clamp(3.2rem, 7vw, 5.5rem);
+      line-height: 0.9;
+      letter-spacing: 0.02em;
+    }
+    .sim-title span { color: var(--orange); }
+    .sim-desc {
+      max-width: 440px;
+      font-size: 1.08rem;
+      line-height: 1.55;
+      color: rgba(240,237,232,0.72);
+    }
+    .header-stats { display: flex; gap: 2rem; }
+    .hstat { display: flex; flex-direction: column; gap: 0.2rem; }
+    .hstat-key {
+      font-family: 'DM Mono', monospace; font-size: 0.6rem; letter-spacing: 0.14em;
+      text-transform: uppercase; color: var(--muted);
+    }
+    .hstat-val { font-family: 'Bebas Neue', sans-serif; font-size: 1.9rem; letter-spacing: 0.05em; color: var(--text); }
+
+    /* ── STAGE ── */
+    .stage-wrap { max-width: 1400px; margin: 0 auto; padding: 0 3rem; }
+    .stage {
+      position: relative;
+      width: 100%;
+      height: min(76vh, 760px);
+      min-height: 420px;
+      border: 1px solid var(--border);
+      border-top: 2px solid var(--orange);
+      background: #1b2335;
+      overflow: hidden;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: none;
+    }
+    .stage:fullscreen { height: 100vh; border: none; }
+    .stage canvas.gl { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+
+
+    /* ── HUD ── */
+    .hud { position: absolute; inset: 0; pointer-events: none; font-family: 'DM Mono', monospace; color: var(--text); }
+    .hud.hidden { display: none; }
+    .hud-box { background: var(--hud); border: 1px solid rgba(244,93,0,0.35); backdrop-filter: blur(3px); }
+    .lbl { font-size: 0.56rem; letter-spacing: 0.16em; color: var(--muted); text-transform: uppercase; }
+    .big { font-family: 'Bebas Neue', sans-serif; font-size: 2.6rem; line-height: 1; color: var(--orange); letter-spacing: 0.04em; }
+    .row { display: flex; justify-content: space-between; align-items: baseline; gap: 0.6rem; font-size: 0.7rem; }
+    .row span { color: var(--muted); font-size: 0.56rem; letter-spacing: 0.12em; }
+    .row b { font-weight: 500; }
+
+    /* speed panel, top left */
+    .spd { position: absolute; left: 14px; top: 14px; width: 168px; padding: 0.65rem 0.8rem; display: flex; flex-direction: column; gap: 0.25rem; }
+    .spd-line { display: flex; align-items: flex-end; justify-content: space-between; }
+    .lim {
+      width: 46px; height: 46px; border-radius: 50%; border: 4px solid #d9302b; background: #f0ede8; color: #111;
+      display: flex; align-items: center; justify-content: center; font-family: 'Bebas Neue', sans-serif; font-size: 1.35rem; line-height: 1;
+    }
+    .lim.over { animation: blink 0.5s steps(2, start) infinite; }
+    #h-spd.over { color: #ff3b2f; }
+
+    /* next stop / clock, top right */
+    .stopbox { position: absolute; right: 14px; top: 14px; width: 210px; padding: 0.65rem 0.8rem; display: flex; flex-direction: column; gap: 0.25rem; text-align: right; }
+    .stopbox .stop-name { font-family: 'Bebas Neue', sans-serif; font-size: 1.5rem; letter-spacing: 0.05em; line-height: 1; }
+    .stopbox .row { justify-content: space-between; }
+    .late { color: #ff8a3d; } .ontime { color: #7fd17f; }
+
+    /* engineering panel, left */
+    .eng { position: absolute; left: 14px; top: 150px; width: 168px; padding: 0.6rem 0.8rem; display: flex; flex-direction: column; gap: 0.3rem; }
+    .effort { height: 8px; position: relative; background: rgba(240,237,232,0.12); }
+    .effort i { position: absolute; top: 0; bottom: 0; left: 50%; width: 0; background: var(--orange); }
+    .effort i.brk { background: #4aa3ff; }
+    .effort::after { content: ''; position: absolute; left: 50%; top: -2px; bottom: -2px; width: 1px; background: rgba(240,237,232,0.5); }
+    .cyl { display: flex; gap: 4px; align-items: center; }
+    .cyl i { flex: 1; height: 5px; background: rgba(240,237,232,0.12); position: relative; display: block; }
+    .cyl i b { position: absolute; left: 0; top: 0; bottom: 0; background: #4aa3ff; width: 0; }
+
+    /* planning strip, bottom centre */
+    #plan { position: absolute; left: 196px; right: 196px; bottom: 14px; height: 118px; }
+
+    /* master controller, right */
+    .ctl { position: absolute; right: 14px; bottom: 14px; width: 168px; padding: 0.55rem 0.7rem; display: flex; flex-direction: column; gap: 0.35rem; pointer-events: auto; }
+    .lever { display: flex; flex-direction: column; gap: 1px; touch-action: none; cursor: ns-resize; user-select: none; }
+    .notch {
+      display: flex; justify-content: space-between; font-size: 0.56rem; letter-spacing: 0.1em; padding: 1px 6px; color: var(--muted);
+      border-left: 3px solid transparent;
+    }
+    .notch.p { border-left-color: rgba(244,93,0,0.4); } .notch.b { border-left-color: rgba(74,163,255,0.45); } .notch.eb { border-left-color: #ff3b2f; color: #ff6b5f; }
+    .notch.on { background: var(--orange); color: var(--bg); }
+    .notch.b.on { background: #4aa3ff; color: #08121f; } .notch.eb.on { background: #ff3b2f; color: #fff; }
+    .flags { display: flex; flex-wrap: wrap; gap: 3px 6px; font-size: 0.52rem; letter-spacing: 0.1em; color: rgba(122,117,112,0.75); }
+    .flags .on { color: var(--orange); } .flags .bad { color: #ff3b2f; }
+    .tbtns { display: none; gap: 4px; }
+    .tbtn {
+      flex: 1; height: 34px; font-family: 'DM Mono', monospace; font-size: 0.56rem; letter-spacing: 0.08em; pointer-events: auto; touch-action: none;
+      color: var(--orange); background: rgba(13,13,13,0.55); border: 1px solid rgba(244,93,0,0.5); cursor: pointer;
+    }
+    .tbtn.on { background: var(--orange); color: var(--bg); }
+    .tbtn.eb { color: #ff6b5f; border-color: #ff3b2f; }
+    .stage.touch .tbtns { display: flex; }
+
+    .warn {
+      position: absolute; top: 30%; left: 50%; transform: translate(-50%, -50%);
+      font-family: 'Bebas Neue', sans-serif; font-size: 2.4rem; letter-spacing: 0.14em;
+      color: #ff3b2f; text-shadow: 0 0 18px rgba(255,59,47,0.45);
+      animation: blink 0.5s steps(2, start) infinite; display: none; white-space: nowrap;
+    }
+    .warn.show { display: block; }
+    @keyframes blink { to { visibility: hidden; } }
+    .msg {
+      position: absolute; top: 18%; left: 50%; transform: translateX(-50%);
+      font-family: 'Bebas Neue', sans-serif; font-size: 1.8rem; letter-spacing: 0.1em; text-align: center;
+      color: var(--text); text-shadow: 0 2px 14px rgba(0,0,0,0.6);
+      opacity: 0; transition: opacity 0.35s; white-space: nowrap;
+    }
+    .msg.show { opacity: 1; }
+    .msg b { color: var(--orange); font-weight: 400; }
+    .msg small { display: block; font-family: 'DM Mono', monospace; font-size: 0.66rem; letter-spacing: 0.1em; color: rgba(240,237,232,0.85); }
+    .hint {
+      position: absolute; top: 14px; left: 50%; transform: translateX(-50%);
+      font-size: 0.6rem; letter-spacing: 0.1em; color: rgba(240,237,232,0.85);
+      padding: 0.35rem 0.75rem; text-align: center; max-width: 46%;
+    }
+    .hint:empty { display: none; }
+    .hint kbd { font-family: 'DM Mono', monospace; color: var(--orange); border: 1px solid rgba(244,93,0,0.45); padding: 0 0.3em; font-size: 0.58rem; }
+    .score-table { font-family: 'DM Mono', monospace; font-size: 0.66rem; letter-spacing: 0.06em; border-collapse: collapse; color: rgba(240,237,232,0.85); }
+    .score-table td, .score-table th { padding: 0.22rem 0.6rem; border-bottom: 1px solid var(--border); text-align: right; }
+    .score-table th { color: var(--muted); font-weight: 400; font-size: 0.56rem; letter-spacing: 0.12em; text-transform: uppercase; }
+    .score-table td:first-child, .score-table th:first-child { text-align: left; }
+    .model { font-size: 1rem; line-height: 1.5; color: rgba(240,237,232,0.8); display: flex; flex-direction: column; gap: 0.7rem; }
+    .model .eq { font-family: 'DM Mono', monospace; font-size: 0.74rem; color: var(--text); background: var(--surface); border-left: 2px solid var(--orange); padding: 0.45rem 0.7rem; overflow-x: auto; white-space: nowrap; }
+    .model .eq i { color: var(--orange); font-style: normal; }
+    /* ── OVERLAYS (inside the stage) ── */
+    .ov {
+      position: absolute; inset: 0; z-index: 20;
+      display: none; flex-direction: column; align-items: center; justify-content: center;
+      gap: 1.1rem; padding: 2rem; text-align: center;
+      background: rgba(13,13,13,0.72); backdrop-filter: blur(4px);
+    }
+    .ov.show { display: flex; }
+    .ov.clear { background: linear-gradient(90deg, rgba(13,13,13,0.86) 0%, rgba(13,13,13,0.55) 55%, rgba(13,13,13,0.15) 100%); align-items: flex-start; text-align: left; padding: 2.5rem 3.5rem; }
+    .ov-eyebrow { font-family: 'DM Mono', monospace; font-size: 0.66rem; letter-spacing: 0.2em; text-transform: uppercase; color: var(--orange); }
+    .ov-title { font-family: 'Bebas Neue', sans-serif; font-size: clamp(3rem, 7vw, 5.2rem); line-height: 0.88; letter-spacing: 0.02em; }
+    .ov-title span { color: var(--orange); }
+    .ov-sub { font-size: 1.05rem; color: rgba(240,237,232,0.75); max-width: 420px; line-height: 1.5; }
+    .ov-time { font-family: 'Bebas Neue', sans-serif; font-size: 3.4rem; color: var(--orange); letter-spacing: 0.06em; line-height: 1; }
+    .ov-row { display: flex; gap: 0.7rem; flex-wrap: wrap; justify-content: inherit; }
+    .ov.clear .ov-row { justify-content: flex-start; }
+    .btn {
+      font-family: 'DM Mono', monospace; font-size: 0.72rem; letter-spacing: 0.12em; text-transform: uppercase;
+      padding: 0.8rem 1.4rem; border: 1px solid var(--orange); background: transparent; color: var(--orange);
+      cursor: pointer; transition: background 0.2s, color 0.2s;
+    }
+    .btn:hover, .btn.primary { background: var(--orange); color: var(--bg); }
+    .btn.primary:hover { background: #ff7a26; }
+    .btn.ghost { border-color: var(--border); color: var(--muted); }
+    .btn.ghost:hover { border-color: var(--text); color: var(--text); background: transparent; }
+    .mode-row { display: flex; gap: 0; border: 1px solid var(--border); }
+    .mode-btn {
+      font-family: 'DM Mono', monospace; font-size: 0.68rem; letter-spacing: 0.12em; text-transform: uppercase;
+      padding: 0.7rem 1.1rem; background: transparent; border: none; color: var(--muted); cursor: pointer;
+    }
+    .mode-btn + .mode-btn { border-left: 1px solid var(--border); }
+    .mode-btn.active { color: var(--bg); background: var(--orange); }
+    .opts { display: flex; gap: 1.2rem; flex-wrap: wrap; }
+    .opt {
+      font-family: 'DM Mono', monospace; font-size: 0.64rem; letter-spacing: 0.1em; text-transform: uppercase;
+      color: var(--muted); display: flex; align-items: center; gap: 0.45rem; cursor: pointer;
+    }
+    .opt input { accent-color: var(--orange); width: 14px; height: 14px; cursor: pointer; }
+    .ov-meta { font-family: 'DM Mono', monospace; font-size: 0.66rem; letter-spacing: 0.1em; color: var(--muted); }
+    .ov-meta b { color: var(--text); font-weight: 500; }
+    .badge {
+      font-family: 'DM Mono', monospace; font-size: 0.62rem; letter-spacing: 0.16em; text-transform: uppercase;
+      color: var(--bg); background: var(--orange); padding: 0.3rem 0.6rem; display: none;
+    }
+    .badge.show { display: inline-block; }
+    .load-msg { font-family: 'DM Mono', monospace; font-size: 0.7rem; letter-spacing: 0.12em; color: var(--muted); }
+
+    /* ── BELOW THE STAGE ── */
+    .stage-bar {
+      display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap;
+      padding: 0.9rem 0; border-bottom: 1px solid var(--border);
+      font-family: 'DM Mono', monospace; font-size: 0.66rem; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted);
+    }
+    .bar-btns { display: flex; gap: 0.6rem; }
+    .bar-btn {
+      font-family: 'DM Mono', monospace; font-size: 0.64rem; letter-spacing: 0.1em; text-transform: uppercase;
+      background: transparent; color: var(--muted); border: 1px solid var(--border); padding: 0.5rem 0.9rem; cursor: pointer;
+    }
+    .bar-btn:hover { color: var(--orange); border-color: var(--orange); }
+    .info {
+      max-width: 1400px; margin: 0 auto; padding: 3rem 3rem 4rem;
+      display: grid; grid-template-columns: 1.1fr 1fr 0.8fr; gap: 3rem;
+    }
+    .info h3 {
+      font-family: 'Bebas Neue', sans-serif; font-size: 1.7rem; letter-spacing: 0.06em; font-weight: 400;
+      padding-bottom: 0.6rem; margin-bottom: 1rem; border-bottom: 1px solid var(--border);
+    }
+    .info h3 span { color: var(--orange); }
+    .keys { display: grid; grid-template-columns: auto 1fr; gap: 0.55rem 1.2rem; align-items: baseline; }
+    .keys kbd {
+      font-family: 'DM Mono', monospace; font-size: 0.66rem; color: var(--orange);
+      border: 1px solid rgba(244,93,0,0.4); padding: 0.15rem 0.45rem; white-space: nowrap; justify-self: start;
+    }
+    .keys span { font-size: 1rem; color: rgba(240,237,232,0.8); }
+    .steps { list-style: none; counter-reset: s; display: flex; flex-direction: column; gap: 0.75rem; }
+    .steps li { counter-increment: s; display: grid; grid-template-columns: 2rem 1fr; font-size: 1.02rem; line-height: 1.45; color: rgba(240,237,232,0.8); }
+    .steps li::before { content: counter(s, decimal-leading-zero); font-family: 'DM Mono', monospace; font-size: 0.7rem; color: var(--orange); padding-top: 0.2rem; }
+    .record { display: flex; flex-direction: column; gap: 1rem; }
+    .rec-row { display: flex; justify-content: space-between; align-items: baseline; border-bottom: 1px solid var(--border); padding-bottom: 0.6rem; }
+    .rec-key { font-family: 'DM Mono', monospace; font-size: 0.62rem; letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); }
+    .rec-val { font-family: 'Bebas Neue', sans-serif; font-size: 1.6rem; letter-spacing: 0.05em; }
+    .rec-val.hl { color: var(--orange); }
+
+    .back-bar { max-width: 1400px; margin: 0 auto; padding: 0 3rem 3rem; }
+    .back-btn {
+      font-family: 'DM Mono', monospace; font-size: 0.72rem; letter-spacing: 0.12em; text-transform: uppercase;
+      color: var(--muted); text-decoration: none; border: 1px solid var(--border); padding: 0.8rem 1.4rem; display: inline-block;
+      transition: color 0.2s, border-color 0.2s;
+    }
+    .back-btn:hover { color: var(--orange); border-color: var(--orange); }
+    footer {
+      border-top: 1px solid var(--border);
+      padding: 2rem 3rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-family: 'DM Mono', monospace; font-size: 0.68rem; letter-spacing: 0.1em; color: var(--muted);
+    }
+
+    @media (max-width: 900px) {
+      nav { padding: 1rem 1.5rem; }
+      .nav-links { gap: 1.5rem; }
+      .sim-header { padding: 6rem 1.5rem 1.2rem; }
+      .stage-wrap { padding: 0 1.5rem; }
+      .info { grid-template-columns: 1fr; padding: 2.5rem 1.5rem 3rem; gap: 2.5rem; }
+      .back-bar { padding: 0 1.5rem 2.5rem; }
+      footer { padding: 1.5rem; }
+      #plan { left: 14px; right: 196px; bottom: 14px; height: 96px; }
+      .eng { display: none; }
+    }
+    @media (max-width: 700px) {
+      .stage-wrap { padding: 0; }
+      .stage { height: 78vh; min-height: 520px; border-left: none; border-right: none; }
+      .spd { left: 8px; top: 8px; width: 132px; padding: 0.45rem 0.55rem; }
+      .big { font-size: 2rem; }
+      .lim { width: 38px; height: 38px; font-size: 1.1rem; border-width: 3px; }
+      .stopbox { right: 8px; top: 8px; width: 150px; padding: 0.45rem 0.55rem; }
+      .stopbox .stop-name { font-size: 1.15rem; }
+      .ctl { right: 8px; bottom: 8px; width: 132px; padding: 0.4rem 0.5rem; }
+      .notch { padding: 2px 6px; font-size: 0.6rem; }
+      #plan { left: 8px; right: 148px; bottom: 8px; height: 90px; }
+      .hint { display: none; }
+      .msg { font-size: 1.3rem; top: 26%; white-space: normal; width: 90%; }
+      .warn { font-size: 1.8rem; }
+      .ov.clear { padding: 1.5rem; background: rgba(13,13,13,0.8); }
+      .header-stats { gap: 1.4rem; }
+      .stage-bar { padding: 0.9rem 1rem; }
+    }
+  </style>
+</head>
+<body>
+
+  <nav>
+    <a class="nav-logo" href="index.html">Tanmay Poddar</a>
+    <ul class="nav-links">
+      <li><a href="index.html#projects">Projects</a></li>
+      <li><a href="about.html">About</a></li>
+      <li><a href="games.html" class="active">Games</a></li>
+    </ul>
+  </nav>
+
+  <header class="sim-header">
+    <div>
+      <div class="eyebrow">Games / Simulation</div>
+      <h1 class="sim-title">Train <span>Sim</span></h1>
+    </div>
+    <p class="sim-desc">Drive the Cedar Valley Line: 13 km of single track climbing from the harbour to Summit Park. Run the commuter train to the timetable and stop on the mark, or haul 3,000 tonnes of grain up a 2.2&nbsp;% grade without stalling. Traction, adhesion, rolling resistance and air brakes are all modelled.</p>
+    <div class="header-stats">
+      <div class="hstat"><span class="hstat-key">Best Score</span><span class="hstat-val" id="hdr-best">—</span></div>
+      <div class="hstat"><span class="hstat-key">Runs</span><span class="hstat-val" id="hdr-runs">0</span></div>
+    </div>
+  </header>
+
+  <div class="stage-wrap">
+    <div class="stage" id="stage">
+      <!-- canvas is inserted here -->
+
+      <div class="hud hidden" id="hud">
+        <div class="spd hud-box">
+          <span class="lbl">Speed</span>
+          <div class="spd-line">
+            <div><span class="big" id="h-spd">0</span><div class="lbl">km/h</div></div>
+            <div class="lim" id="h-lim" title="Speed limit for the whole train">130</div>
+          </div>
+          <div class="row"><span>NEXT LIMIT</span><b id="h-next">—</b></div>
+          <div class="row"><span>ACCEL</span><b id="h-acc">0.00 m/s²</b></div>
+        </div>
+
+        <div class="eng hud-box">
+          <span class="lbl">Traction / Brake</span>
+          <div class="effort"><i id="h-eff"></i></div>
+          <div class="row"><span>EFFORT</span><b id="h-te">0 kN</b></div>
+          <div class="row"><span>POWER</span><b id="h-pow">0 kW</b></div>
+          <div class="row"><span>GRADIENT</span><b id="h-grade">0.0 ‰</b></div>
+          <div class="row"><span>ADHESION μ</span><b id="h-mu">0.33</b></div>
+          <div class="row"><span>ENERGY</span><b id="h-kwh">0.0 kWh</b></div>
+          <div class="row" id="r-db"><span>DRAWBAR</span><b id="h-db">0 kN</b></div>
+          <div id="r-cyl"><div class="row"><span>BRAKE CYL HEAD / TAIL</span></div>
+            <div class="cyl"><i><b id="h-cylF"></b></i><i><b id="h-cylR"></b></i></div></div>
+        </div>
+
+        <div class="stopbox hud-box">
+          <span class="lbl" id="h-stop-lbl">Next stop</span>
+          <span class="stop-name" id="h-stop">—</span>
+          <div class="row"><span>DISTANCE</span><b id="h-dist">—</b></div>
+          <div class="row"><span>CLOCK</span><b id="h-clock">08:00:00</b></div>
+          <div class="row"><span id="h-sched-lbl">DUE</span><b id="h-sched">—</b></div>
+        </div>
+
+        <canvas id="plan" class="hud-box"></canvas>
+
+        <div class="ctl hud-box">
+          <div class="row"><span>CONTROLLER</span><b id="h-handle" style="color:var(--orange)">N</b></div>
+          <div class="lever" id="lever"></div>
+          <div class="flags"><span id="f-slip">SLIP</span><span id="f-wsp">WSP</span><span id="f-sand">SAND</span><span id="f-door">DOORS</span><span id="f-tp">TPS</span><span id="f-auto">AUTO</span><span id="f-time">×1</span></div>
+          <div class="tbtns">
+            <button class="tbtn" id="t-sand">SAND</button>
+            <button class="tbtn" id="t-cam">CAM</button>
+            <button class="tbtn" id="t-pause">II</button>
+          </div>
+        </div>
+
+        <div class="warn" id="warn">OVERSPEED</div>
+        <div class="msg" id="msg"></div>
+        <div class="hint hud-box" id="hint"></div>
+      </div>
+
+      <!-- START -->
+      <div class="ov clear show" id="ov-start">
+        <div class="ov-eyebrow">Cedar Valley Line</div>
+        <div class="ov-title">Train<br><span>Sim.</span></div>
+        <p class="ov-sub" id="start-sub">Harbour Street to Summit Park: four stops, one timetable.</p>
+        <div class="mode-row" id="train-row">
+          <button class="mode-btn active" data-train="emu">Commuter EMU</button>
+          <button class="mode-btn" data-train="freight">Grain Freight</button>
+        </div>
+        <div class="mode-row" id="mode-row">
+          <button class="mode-btn active" data-mode="timetable">Timetable</button>
+          <button class="mode-btn" data-mode="free">Free Run</button>
+        </div>
+        <div class="mode-row" id="rail-row">
+          <button class="mode-btn active" data-rail="dry">Dry Rail</button>
+          <button class="mode-btn" data-rail="wet">Wet</button>
+          <button class="mode-btn" data-rail="leaves">Leaf Fall</button>
+        </div>
+        <div class="opts">
+          <label class="opt"><input type="checkbox" id="opt-tps"> Train protection</label>
+          <label class="opt"><input type="checkbox" id="opt-sound"> Sound</label>
+        </div>
+        <div class="ov-row">
+          <button class="btn primary" id="btn-start" disabled>Loading…</button>
+        </div>
+        <div class="ov-meta" id="start-meta">Best score <b id="start-best">—</b></div>
+        <div class="load-msg" id="load-msg"></div>
+      </div>
+
+      <!-- PAUSE -->
+      <div class="ov" id="ov-pause">
+        <div class="ov-eyebrow">Held at signal</div>
+        <div class="ov-title">Paused<span>.</span></div>
+        <div class="ov-row">
+          <button class="btn primary" id="btn-resume">Resume ▶</button>
+          <button class="btn" id="btn-restart-p">Restart ↻</button>
+          <button class="btn ghost" id="btn-menu-p">Menu</button>
+        </div>
+      </div>
+
+      <!-- CRASH -->
+      <div class="ov" id="ov-crash">
+        <div class="ov-eyebrow">Incident report</div>
+        <div class="ov-title" id="crash-title">Run<br><span>Over.</span></div>
+        <p class="ov-sub" id="crash-reason">—</p>
+        <div class="ov-row">
+          <button class="btn primary" id="btn-retry">Try Again ↻</button>
+          <button class="btn ghost" id="btn-menu-c">Menu</button>
+        </div>
+      </div>
+
+      <!-- FINISH -->
+      <div class="ov" id="ov-finish">
+        <div class="ov-eyebrow" id="finish-eyebrow">Terminating here</div>
+        <div class="ov-title">Run<br><span>Complete.</span></div>
+        <div class="ov-time" id="finish-score">0 %</div>
+        <span class="badge" id="finish-badge">New best score</span>
+        <table class="score-table" id="finish-table"></table>
+        <div class="ov-meta" id="finish-meta"></div>
+        <div class="ov-row">
+          <button class="btn primary" id="btn-again">Drive Again ↻</button>
+          <button class="btn ghost" id="btn-menu-f">Menu</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="stage-bar">
+      <span id="bar-status">Choose a train and press Depart</span>
+      <div class="bar-btns">
+        <button class="bar-btn" id="btn-fs">⛶ Full screen</button>
+        <button class="bar-btn" id="btn-pause-bar">Pause</button>
+      </div>
+    </div>
+  </div>
+
+  <section class="info">
+    <div>
+      <h3>Controls <span>/ Keyboard</span></h3>
+      <div class="keys">
+        <kbd>W or ↑</kbd><span>Controller up: less brake, then more power</span>
+        <kbd>S or ↓</kbd><span>Controller down: less power, then more brake</span>
+        <kbd>X</kbd><span>Controller to neutral (coast)</span>
+        <kbd>E or ⌫</kbd><span>Emergency brake</span>
+        <kbd>Z (hold)</kbd><span>Sand the rails for grip</span>
+        <kbd>H or Space</kbd><span>Horn</span>
+        <kbd>C</kbd><span>Cab / chase / lineside camera</span>
+        <kbd>T</kbd><span>Time ×1 / ×2 / ×4</span>
+        <kbd>O</kbd><span>Autopilot (unscored)</span>
+        <kbd>P or Esc</kbd><span>Pause</span>
+      </div>
+      <h3 style="margin-top:2rem">How to <span>drive it</span></h3>
+      <ol class="steps">
+        <li>Notch up with W. The controller runs from the emergency brake (EB) through seven brake steps and neutral (N) to the power notches. You can also click or drag the controller on screen.</li>
+        <li>Keep under the red speed board. A limit applies until the last car has cleared it, so the board stays until your tail is through.</li>
+        <li>The strip along the bottom looks 4 km ahead. The orange step line is the speed limit, the blue curve is the speed you can still brake from, and the grey band is the gradient.</li>
+        <li>Stop with the cab at the orange <b>4</b> marker. The doors release once you are stopped with a brake step applied, and the timetable counts your stop accuracy to the metre.</li>
+        <li>The freight's air brakes take a few seconds to reach the tail and about twenty to release. Brake early, use B1 (dynamic brake only) to hold speed downhill, and stop before the red signal at the yard.</li>
+        <li>On wet rail or leaf fall the wheels will slip and slide (SLIP / WSP). Hold Z to sand.</li>
+      </ol>
+    </div>
+    <div>
+      <h3>The <span>model</span></h3>
+      <div class="model">
+        <p>The whole train is one rigid body, but every vehicle feels its own gradient, curve and brakes. The physics runs at a fixed 120 Hz with a second-order (midpoint) integrator, so a run is exactly repeatable.</p>
+        <div class="eq">M<sub>eff</sub> a = F<sub>t</sub> − Σ<sub>i</sub> m<sub>i</sub> g sin θ<sub>i</sub> − (A + B v + C v²) − F<sub>curve</sub> − F<sub>brake</sub></div>
+        <p><b>Tractive effort</b> is limited by the motors' force at low speed and by power above that, then by wheel–rail adhesion (Curtius–Kniffler):</p>
+        <div class="eq">F<sub>t</sub> = min( n·min(F<sub>max</sub>, P/v), μ(v) m<sub>adh</sub> g ),  μ = 0.161 + 7.5 / (v<sub>km/h</sub> + 44)</div>
+        <p><b>Rolling and air resistance</b> follow the Davis equation. Curves add Röckl's resistance, 650 / (R − 55) N per kN of weight. Rotating wheels and motors add 4–15 % of effective mass.</p>
+        <p><b>Curve limits</b> come from the track's cant h and a 0.65 m/s² allowance for unbalanced lateral acceleration:</p>
+        <div class="eq">v<sub>max</sub> = √( R ( g h / 1.5 m + 0.65 ) )</div>
+        <p><b>Brakes:</b> the EMU blends regenerative and electro-pneumatic brakes to a load-weighed deceleration (B7 = 1.0 m/s²). The freight has dynamic brakes on both locomotives and an air brake whose signal runs down the brake pipe at 250 m/s.</p>
+      </div>
+    </div>
+    <div class="record">
+      <h3>Logbook</h3>
+      <div class="rec-row"><span class="rec-key">Best · EMU</span><span class="rec-val hl" id="log-best-emu">—</span></div>
+      <div class="rec-row"><span class="rec-key">Best · Freight</span><span class="rec-val hl" id="log-best-freight">—</span></div>
+      <div class="rec-row"><span class="rec-key">Last run</span><span class="rec-val" id="log-last">—</span></div>
+      <div class="rec-row"><span class="rec-key">Runs</span><span class="rec-val" id="log-runs">0</span></div>
+      <div class="rec-row"><span class="rec-key">Distance driven</span><span class="rec-val" id="log-km">0 km</span></div>
+      <h3 style="margin-top:1.4rem">Train <span>/ Numbers</span></h3>
+      <div id="train-numbers"></div>
+    </div>
+  </section>
+
+  <div class="back-bar">
+    <a class="back-btn" href="games.html">← Back to Games</a>
+  </div>
+
+  <footer>
+    <span>2026 Tanmay Poddar</span>
+    <span>Toronto, Canada</span>
+  </footer>
+
+  <script>
+    // If the 3D engine can't load (offline, blocked CDN), say so instead of showing a dead button.
+    setTimeout(function () {
+      if (!window.__tsReady) {
+        var b = document.getElementById('btn-start');
+        b.textContent = 'Unavailable';
+        document.getElementById('load-msg').textContent = 'The 3D engine could not be loaded. Check your connection and refresh.';
+      }
+    }, 12000);
+  </script>
+
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"
+    }
+  }
+  </script>
+
+  <script type="module">
+  import * as THREE from 'three';
+  window.__tsReady = true;
+
+  // ════════════════════════════════════════════════════════════════════
+  //  PHYSICS CORE — no three.js in here. Everything is SI: m, s, kg, N, W.
+  // ════════════════════════════════════════════════════════════════════
+  const G = 9.80665;
+  const KMH = 3.6;
+  const STEP = 1 / 120;
+  const GAUGE = 1.5;          // distance between rail-head centres on standard gauge (m), used for cant
+  const A_UNBAL = 0.65;       // permitted unbalanced lateral acceleration for posted curve limits (m/s²)
+  const A_DERAIL = 3.0;       // unbalanced lateral acceleration at which the train overturns / derails (m/s²)
+  const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+
+  // ── THE LINE ──────────────────────────────────────────────────────────
+  // Chainage s runs along the track in metres. Gradients are in ‰ (metres of rise per 1000 m of track,
+  // i.e. 1000·sin θ), with 200 m vertical curves smoothing every change of grade.
+  const ROUTE = (() => {
+    const L = 13050;
+    const gradePts = [[0, 0], [1000, -5], [2600, 0], [3500, -8], [4800, 0], [5600, 6], [6300, 0], [6900, 15], [8400, 22], [9300, 0], [10100, 10], [11200, -6], [12300, 0]];
+    const VC = 100;
+    function gradeExact(s) {
+      let i = 0;
+      while (i + 1 < gradePts.length && gradePts[i + 1][0] <= s) i++;
+      const [c0, g0] = gradePts[i];
+      if (i > 0 && s < c0 + VC) { const gp = gradePts[i - 1][1]; return gp + (g0 - gp) * (s - (c0 - VC)) / (2 * VC); }
+      if (i + 1 < gradePts.length && s >= gradePts[i + 1][0] - VC) { const [c1, g1] = gradePts[i + 1]; return g0 + (g1 - g0) * (s - (c1 - VC)) / (2 * VC); }
+      return g0;
+    }
+    // curves: a..b chainage, R radius (m), dir +1 = right-hand, cant (m). 60 m transitions at each end.
+    const curves = [
+      { a: 1400, b: 2100, R: 900, dir: 1, cant: 0.100 },
+      { a: 3900, b: 4500, R: 600, dir: -1, cant: 0.130 },
+      { a: 5900, b: 6200, R: 1500, dir: 1, cant: 0.060 },
+      { a: 7300, b: 8000, R: 450, dir: -1, cant: 0.150 },
+      { a: 8600, b: 9100, R: 700, dir: 1, cant: 0.120 },
+      { a: 10400, b: 11000, R: 500, dir: 1, cant: 0.140 },
+      { a: 11600, b: 12100, R: 1000, dir: -1, cant: 0.080 },
+    ];
+    const TR = 60;
+    const N = L + 1;
+    const GR = new Float64Array(N), H = new Float64Array(N), K = new Float64Array(N), CANT = new Float64Array(N);
+    const X = new Float64Array(N), Z = new Float64Array(N), TH = new Float64Array(N);
+    for (let i = 0; i < N; i++) {
+      GR[i] = gradeExact(i);
+      for (const c of curves) if (i > c.a && i < c.b) {
+        const r = Math.min(1, (i - c.a) / TR, (c.b - i) / TR);
+        K[i] = c.dir * r / c.R; CANT[i] = c.cant * r;
+      }
+    }
+    H[0] = 80;
+    for (let i = 1; i < N; i++) {
+      H[i] = H[i - 1] + 0.5 * (GR[i - 1] + GR[i]) / 1000;      // exact: grade is linear between integer knots
+      TH[i] = TH[i - 1] + 0.5 * (K[i - 1] + K[i]);
+      const m = 0.5 * (TH[i - 1] + TH[i]);
+      X[i] = X[i - 1] + Math.cos(m); Z[i] = Z[i - 1] + Math.sin(m);
+    }
+    const idx = s => { const c = clamp(s, 0, L - 1e-9), i = Math.floor(c); return [i, c - i]; };
+    const lin = (A, s) => { const [i, f] = idx(s); return A[i] + (A[i + 1] - A[i]) * f; };
+    const grade = s => lin(GR, s);                                  // ‰
+    const elev = s => { const [i, f] = idx(s); return H[i] + (GR[i] * f + 0.5 * (GR[i + 1] - GR[i]) * f * f) / 1000; };
+    const curv = s => lin(K, s);                                    // 1/m, signed
+    const cant = s => lin(CANT, s);                                 // m
+    const head = s => lin(TH, s);
+    const pos = s => { const [i, f] = idx(s); return [X[i] + (X[i + 1] - X[i]) * f, Z[i] + (Z[i + 1] - Z[i]) * f]; };
+
+    const lineMax = { emu: 130, freight: 80 };
+    // posted limit for each curve: v = √(R (g·h/G + a_u)), rounded down to 5 km/h
+    const curveLimit = c => Math.floor(Math.sqrt(c.R * (G * c.cant / GAUGE + A_UNBAL)) * KMH / 5) * 5;
+    const zones = [];
+    for (const c of curves) { const k = curveLimit(c); if (k < lineMax.emu) zones.push({ a: c.a, b: c.b, kmh: k, why: `${c.R} m curve` }); }
+    zones.push({ a: 4900, b: 5400, kmh: 100, why: 'Cedar River bridge' });
+    zones.push({ a: 12450, b: L, kmh: 50, why: 'Terminal approach' });
+    zones.sort((p, q) => p.a - q.a);
+
+    const stations = [
+      { name: 'Harbour Street', stop: 300 },
+      { name: 'Millbrook', stop: 3200 },
+      { name: 'Cedar Valley', stop: 6600 },
+      { name: 'Ridgeway', stop: 9800 },
+      { name: 'Summit Park', stop: 13030 },
+    ];
+    for (const st of stations) { st.platA = st.stop - 210; st.platB = st.stop + 12; }
+    const bridge = { a: 4980, b: 5320 };
+    const yard = { signal: 12250, mark: 12240, name: 'Summit Park Yard', startFront: 520 };
+    return { L, gradePts, curves, zones, stations, bridge, yard, lineMax, curveLimit, grade, elev, curv, cant, head, pos, TR };
+  })();
+
+  // ── ROLLING STOCK ─────────────────────────────────────────────────────
+  // Per vehicle: length, mass, rotating-mass fraction λ, Davis terms
+  //   a  — bearing/rolling term (N per kN of weight), b — flange term (N per m/s per tonne), c — aerodynamic (N per (m/s)²)
+  function vehicle(o) { return Object.assign({ powered: false, loco: false, bogie: 0.35 }, o); }
+  const TRAINS = {
+    emu: {
+      id: 'emu', name: 'Commuter EMU', kind: 'emu', notchesP: 5,
+      desc: '4-car electric multiple unit, 216 t loaded, 2.4 MW',
+      vehicles: [
+        vehicle({ type: 'dmc', len: 24, mass: 58e3, lam: 0.10, a: 1.3, b: 0.25, c: 3.2, powered: true, bogie: 8.5 }),
+        vehicle({ type: 'tc', len: 24, mass: 50e3, lam: 0.04, a: 1.3, b: 0.25, c: 0.8, bogie: 8.5 }),
+        vehicle({ type: 'tc', len: 24, mass: 50e3, lam: 0.04, a: 1.3, b: 0.25, c: 0.8, bogie: 8.5 }),
+        vehicle({ type: 'dmc', len: 24, mass: 58e3, lam: 0.10, a: 1.3, b: 0.25, c: 0.8, powered: true, bogie: 8.5, rear: true }),
+      ],
+      P: 2400e3, Fmax: 220e3, tauT: 0.4, vCut0: 130 / KMH, vCut1: 140 / KMH, eta: 0.88, aux: 60e3, adhK: 1.0,
+      regen: { P: 2400e3, Fmax: 170e3, v0: 3 / KMH, v1: 10 / KMH },
+      brake: { svc: 1.0, eb: 1.3, tau: 0.7 },                      // load-weighed decelerations (m/s²), EP brake time constant
+      plan: { a: 0.6, lead: 1.2 },
+      dwell: 20,
+    },
+    freight: {
+      id: 'freight', name: 'Grain Freight', kind: 'freight', notchesP: 8,
+      desc: '2 diesel-electric locos + 30 covered hoppers, 2,964 t, 494 m, 5.8 MW',
+      vehicles: (() => {
+        const v = [
+          vehicle({ type: 'loco', len: 22, mass: 132e3, lam: 0.15, a: 1.0, b: 0.2, c: 12, powered: true, loco: true, bogie: 7 }),
+          vehicle({ type: 'loco', len: 22, mass: 132e3, lam: 0.15, a: 1.0, b: 0.2, c: 3, powered: true, loco: true, bogie: 7 }),
+        ];
+        for (let i = 0; i < 30; i++) v.push(vehicle({ type: 'hopper', len: 15, mass: 90e3, lam: 0.04, a: 0.9, b: 0.2, c: 1.6, bogie: 5 }));
+        return v;
+      })(),
+      P: 5800e3, Fmax: 900e3, tauT: 3.0, vCut0: 80 / KMH, vCut1: 90 / KMH, eta: 0.84, aux: 80e3, adhK: 1.15,
+      dyn: { Fmax: 300e3, P: 2900e3, v0: 3 / KMH, v1: 10 / KMH, tau: 2.0 },   // per loco
+      air: { beta: 0.036, betaEB: 0.045, tauApply: 5, tauEB: 2.5, tauRelease: 18, prop: 250 },
+      plan: { a: 0.16, lead: 9 },
+      dwell: 0,
+    },
+  };
+  const RAIL = { dry: { k: 1.0, name: 'Dry rail' }, wet: { k: 0.65, name: 'Wet rail' }, leaves: { k: 0.35, name: 'Leaf fall' } };
+  const SAND = 1.35;
+
+  function buildTrain(spec) {
+    const vs = spec.vehicles, n = vs.length;
+    const off = new Float64Array(n), m = new Float64Array(n);
+    let x = 0, M = 0, Meff = 0, Madh = 0, Mloco = 0, C = 0;
+    for (let i = 0; i < n; i++) {
+      off[i] = x + vs[i].len / 2; x += vs[i].len; m[i] = vs[i].mass;
+      M += vs[i].mass; Meff += vs[i].mass * (1 + vs[i].lam);
+      if (vs[i].powered) Madh += vs[i].mass;
+      if (vs[i].loco) Mloco += vs[i].mass;
+      C += vs[i].c;
+    }
+    let A = 0, B = 0;
+    for (const v of vs) { A += v.a * v.mass * G / 1000; B += v.b * v.mass / 1000; }
+    return Object.assign({}, spec, { curveK: 1, n, off, m, L: x, M, Meff, Madh, Mloco, A, B, C, nLoco: vs.filter(v => v.loco).length });
+  }
+
+  // adhesion coefficient (Curtius–Kniffler) scaled by rail condition, traction-control quality and sanding
+  function adhesion(v, rail, sand, k = 1) {
+    const base = 0.161 + 7.5 / (Math.abs(v) * KMH + 44);
+    return base * k * RAIL[rail].k * (sand ? SAND : 1);
+  }
+  // Röckl curve resistance, N per kN of weight
+  function curveRes(kappa) {
+    const k = Math.abs(kappa); if (k < 1e-7) return 0;
+    const R = 1 / k;
+    return R >= 300 ? 650 / (R - 55) : 500 / Math.max(R - 30, 10);
+  }
+  const fade = (v, v0, v1) => clamp((Math.abs(v) - v0) / (v1 - v0), 0, 1);
+
+  // Each Sim is self-contained: the game runs one, the timetable builder and the tests run others.
+  function createSim(trainId, opts = {}) {
+    const T = buildTrain(TRAINS[trainId]);
+    const o = Object.assign({ rail: 'dry', mode: 'timetable', protection: true, startFront: null }, opts);
+    const isEMU = T.kind === 'emu';
+    const st = {
+      s: 0, v: 0, a: 0, t: 0,
+      handle: -3,                 // -8 = EB, -7..-1 = B7..B1, 0 = N, 1..nP = power notches
+      trac: 0, effort: 0, dyn: 0, cyl: new Float64Array(T.n),
+      hist: [[-1e9, 0]],          // brake pipe command history (freight)
+      sand: false, slip: false, slide: false, slipTime: 0,
+      Ft: 0, Fb: 0, Fregen: 0, Fdyn: 0, Fgrade: 0, Fres: 0, Fdrawbar: 0, mu: 0,
+      Ein: 0, Eregen: 0, odo: 0,
+      tpEB: false, tpTimer: 0, overspeed: false, ovsTime: 0, ovsEvents: 0, ebUses: 0, lastHandle: -3,
+      stopT: 0, doors: 'closed', doorT: 0, nextStation: 1, served: [], comfort: 20, harshT: 0,
+      rollFrom: null, done: false, crashed: null, finishedAt: null, events: [],
+      lim: 0, latA: 0,
+      jerk: 0, aPrev: 0, maxA: 0,
+    };
+    const start = o.startFront ?? (isEMU ? ROUTE.stations[0].stop : ROUTE.yard.startFront);
+    st.s = start;
+    st.served.push({ name: ROUTE.stations[0].name, start: true });
+    if (isEMU) { st.effort = 3 / 7 * T.brake.svc; } else { st.cyl.fill(2 / 6); st.hist = [[-1e9, 2 / 6]]; st.dyn = 0; }
+    const schedule = opts.schedule || null;
+
+    // ── control → demands ──
+    function brakeStep() { return st.handle < 0 ? -st.handle : 0; }        // 1..8 (8 = EB)
+    function effectiveHandle() {
+      let h = st.handle;
+      if (st.tpEB) h = -8;
+      if (st.doors !== 'closed') h = Math.min(h, -3);      // traction interlock + holding brake while the doors are open
+      return h;
+    }
+    function freightCmd(h) { if (h === -8) return 1.25; return h <= -2 ? (-h - 1) / 6 : 0; }
+    // brake pipe: command seen by vehicle at distance x behind the front
+    function pipeCmd(x) {
+      const tSeen = st.t - x / T.air.prop, H = st.hist;
+      for (let i = H.length - 1; i >= 0; i--) if (H[i][0] <= tSeen) return H[i][1];
+      return H[0][1];
+    }
+    function updateLags(dt) {
+      const h = effectiveHandle();
+      const n = h > 0 ? h / T.notchesP : 0;
+      st.trac += (n - st.trac) * (1 - Math.exp(-dt / T.tauT));
+      if (isEMU) {
+        const tgt = h === -8 ? T.brake.eb : h < 0 ? -h / 7 * T.brake.svc : 0;
+        st.effort += (tgt - st.effort) * (1 - Math.exp(-dt / T.brake.tau));
+      } else {
+        const dTgt = h < 0 && h > -8 ? -h / 7 : 0;
+        st.dyn += (dTgt - st.dyn) * (1 - Math.exp(-dt / T.dyn.tau));
+        const cmd = freightCmd(h), H = st.hist;
+        if (H[H.length - 1][1] !== cmd) H.push([st.t, cmd]);
+        const keepFrom = st.t - T.L / T.air.prop - 1;   // older entries can no longer be seen by any vehicle
+        while (H.length > 2 && H[1][0] < keepFrom) H.shift();
+        for (let i = 0; i < T.n; i++) {
+          const tg = pipeCmd(T.off[i]), c = st.cyl[i];
+          const tau = tg > c ? (tg > 1 ? T.air.tauEB : T.air.tauApply) : T.air.tauRelease;
+          st.cyl[i] = c + (tg - c) * (1 - Math.exp(-dt / tau));
+        }
+      }
+    }
+
+    // ── forces at (s, v) with the lag states held ──
+    const F = { drive: 0, res: 0, resStatic: 0, Ft: 0, Fb: 0, Fregen: 0, Fdyn: 0, Fgrade: 0, Fdavis: 0, Fcurve: 0, slip: false, slide: false, mu: 0 };
+    function forces(s, v, f = F) {
+      const av = Math.abs(v);
+      const mu = adhesion(v, o.rail, st.sand, T.adhK);
+      // traction (always forward: the reverser is set for the up direction)
+      let Ft = st.trac * Math.min(T.Fmax, T.P / Math.max(av, 0.1));
+      if (v > T.vCut0) Ft *= clamp((T.vCut1 - v) / (T.vCut1 - T.vCut0), 0, 1);
+      const Fadh = mu * T.Madh * G;
+      f.slip = Ft > Fadh && Ft > 1; if (Ft > Fadh) Ft = Fadh;
+      // gradient and curvature, vehicle by vehicle
+      let Fg = 0, Fc = 0;
+      for (let i = 0; i < T.n; i++) {
+        const x = s - T.off[i];
+        Fg -= T.m[i] * G * ROUTE.grade(x) / 1000;
+        Fc += curveRes(ROUTE.curv(x)) * T.curveK * T.m[i] * G / 1000;
+      }
+      const Fdavis = T.A + T.B * av + T.C * v * v;
+      // brakes
+      let Fb = 0, Fregen = 0, Fdyn = 0; f.slide = false;
+      const muB = adhesion(v, o.rail, st.sand, 1);
+      if (isEMU) {
+        let D = st.effort * T.Meff;
+        const cap = muB * T.M * G;
+        if (D > cap) { D = cap; f.slide = true; }
+        if (effectiveHandle() !== -8 && av > 0) {
+          const avail = Math.min(T.regen.Fmax, T.regen.P / Math.max(av, 0.1)) * fade(v, T.regen.v0, T.regen.v1);
+          Fregen = Math.min(D, avail);
+        }
+        Fb = D - Fregen;
+      } else {
+        for (let i = 0; i < T.n; i++) {
+          const c = st.cyl[i]; if (c <= 0) continue;
+          const beta = c > 1 ? T.air.beta + (c - 1) / 0.25 * (T.air.betaEB - T.air.beta) : c * T.air.beta;
+          let fi = beta * T.m[i] * G;
+          const cap = muB * T.m[i] * G;
+          if (fi > cap) { fi = cap; f.slide = true; }
+          Fb += fi;
+        }
+        if (st.dyn > 1e-4) {
+          const per = Math.min(T.dyn.Fmax, T.dyn.P / Math.max(av, 0.1)) * fade(v, T.dyn.v0, T.dyn.v1);
+          Fdyn = Math.min(st.dyn * per * T.nLoco, Math.max(0, muB * T.Mloco * G));
+        }
+      }
+      f.Ft = Ft; f.Fb = Fb; f.Fregen = Fregen; f.Fdyn = Fdyn; f.Fgrade = Fg; f.Fdavis = Fdavis; f.Fcurve = Fc; f.mu = mu;
+      f.drive = Ft + Fg;
+      f.res = Fdavis + Fc + Fb + Fregen + Fdyn;
+      f.resStatic = T.A + Fc + Fb;                // at rest only the static parts can hold the train
+      return f;
+    }
+    function accel(s, v) {
+      const f = forces(s, v);
+      if (v === 0) {
+        if (Math.abs(f.drive) <= f.resStatic) return 0;
+        return (f.drive - Math.sign(f.drive) * f.resStatic) / T.Meff;
+      }
+      return (f.drive - Math.sign(v) * f.res) / T.Meff;
+    }
+
+    // one fixed physics step: midpoint (RK2) on (s, v), exact stop when the velocity would change sign
+    function physics(dt) {
+      updateLags(dt / 2);                            // controls/brakes lag: evaluated at mid-step (keeps the scheme 2nd order)
+      const s0 = st.s, v0 = st.v;
+      let aUsed;
+      if (v0 === 0) {
+        const a0 = accel(s0, 0);
+        aUsed = a0;
+        if (a0 !== 0) {
+          const am = accel(s0 + 0.25 * a0 * dt * dt, 0.5 * a0 * dt);
+          const sameDir = Math.sign(am) === Math.sign(a0);
+          if (sameDir) { st.v = am * dt; st.s = s0 + 0.5 * am * dt * dt; aUsed = am; } else aUsed = 0;
+        }
+      } else {
+        const a1 = accel(s0, v0);
+        const vm = v0 + 0.5 * a1 * dt;
+        if (vm * v0 <= 0) {                          // stops within the first half step
+          const ts = -v0 / a1; st.s = s0 + 0.5 * v0 * ts; st.v = 0; aUsed = a1;
+        } else {
+          const a2 = accel(s0 + 0.5 * v0 * dt, vm);
+          const v1 = v0 + a2 * dt;
+          if (v1 * v0 <= 0) { const ts = Math.min(dt, -v0 / a2); st.s = s0 + 0.5 * v0 * ts; st.v = 0; }
+          else { st.s = s0 + vm * dt; st.v = v1; }
+          aUsed = a2;
+        }
+      }
+      st.a = (st.v - v0) / dt;
+      st.t += dt;
+      updateLags(dt / 2);
+      // record forces at the new state for the instruments
+      const f = forces(st.s, st.v);
+      st.Ft = f.Ft; st.Fb = f.Fb; st.Fregen = f.Fregen; st.Fdyn = f.Fdyn; st.Fgrade = f.Fgrade; st.Fres = f.Fdavis + f.Fcurve; st.mu = f.mu;
+      st.slip = f.slip; st.slide = f.slide;
+      // drawbar force behind the locomotives (freight) / behind the leading car (EMU): what it takes to move the rest
+      {
+        const k = isEMU ? 1 : T.nLoco;
+        let mt = 0, fr = 0;
+        for (let i = k; i < T.n; i++) {
+          const x = st.s - T.off[i];
+          mt += T.m[i] * (1 + T.vehicles[i].lam);
+          fr += T.m[i] * G * ROUTE.grade(x) / 1000 + (T.vehicles[i].a * T.m[i] * G / 1000 + T.vehicles[i].b * T.m[i] / 1000 * Math.abs(st.v) + T.vehicles[i].c * st.v * st.v) * Math.sign(st.v || 1)
+            + curveRes(ROUTE.curv(x)) * T.m[i] * G / 1000 * Math.sign(st.v || 1);
+          if (!isEMU) { const c = st.cyl[i]; const beta = c > 1 ? T.air.beta + (c - 1) / 0.25 * (T.air.betaEB - T.air.beta) : c * T.air.beta; if (st.v !== 0) fr += beta * T.m[i] * G * Math.sign(st.v); }
+        }
+        st.Fdrawbar = mt * st.a + fr;
+      }
+      // energy: traction input at the pantograph / engine, regen returned to the line, auxiliaries
+      const vAvg = Math.abs(0.5 * (v0 + st.v));
+      st.Ein += (st.Ft * vAvg / T.eta + T.aux) * dt;
+      st.Eregen += st.Fregen * vAvg * T.eta * dt;
+      st.odo += Math.abs(st.s - s0);
+      st.slipTime += st.slip ? dt : 0;
+      return aUsed;
+    }
+
+    // ── speed limits ──
+    function limitAt(x) {   // km/h at a point
+      let k = ROUTE.lineMax[trainId];
+      for (const z of ROUTE.zones) if (x >= z.a && x < z.b) k = Math.min(k, z.kmh);
+      return k;
+    }
+    function trainLimit(s = st.s) {   // a limit holds until the tail of the train has cleared it
+      let k = ROUTE.lineMax[trainId];
+      const a = s - T.L, b = s;
+      for (const z of ROUTE.zones) if (z.b > a && z.a <= b) k = Math.min(k, z.kmh);
+      return k;
+    }
+    function nextLimit(s = st.s) {   // next lower limit ahead of the front
+      const cur = trainLimit(s);
+      let best = null;
+      for (const z of ROUTE.zones) if (z.a > s && z.kmh < cur && (!best || z.a < best.a)) best = z;
+      return best ? { kmh: best.kmh, dist: best.a - s, zone: best } : null;
+    }
+    function nextTarget() {   // where the train has to stop next
+      if (isEMU) {
+        if (o.mode === 'free' && st.nextStation >= ROUTE.stations.length) return null;
+        const stn = ROUTE.stations[st.nextStation];
+        return stn ? { s: stn.stop, name: stn.name, idx: st.nextStation } : null;
+      }
+      return { s: ROUTE.yard.mark, name: ROUTE.yard.name, idx: 0 };
+    }
+
+    // ── game rules: protection, stations, doors, scoring ──
+    function event(type, text) { st.events.push({ t: st.t, type, text }); }
+    function crash(title, reason) { if (st.crashed) return; st.crashed = { title, reason }; st.v = 0; event('crash', reason); }
+    function rules(dt) {
+      const vk = st.v * KMH;
+      st.lim = trainLimit();
+      // handle EB use
+      if (st.handle === -8 && st.lastHandle !== -8) { st.ebUses++; event('eb', 'Emergency brake'); st.comfort -= 10; }
+      st.lastHandle = st.handle;
+      // overspeed + protection
+      const over = vk - st.lim;
+      if (over > 3) {
+        if (!st.overspeed) { st.overspeed = true; st.ovsEvents++; event('overspeed', `Overspeed: ${vk.toFixed(0)} km/h in a ${st.lim} km/h limit`); }
+        st.ovsTime += dt;
+        if (o.protection && !st.tpEB && (over > 10 || st.ovsTime > 4)) {
+          st.tpEB = true; st.handle = -8; st.lastHandle = -8; st.ebUses++; st.comfort -= 10;
+          event('tps', 'Train protection: emergency brake for overspeed');
+        }
+      } else if (over < 0) { st.overspeed = false; st.ovsTime = 0; }
+      // roll-back protection
+      if (st.v < 0) {
+        if (st.rollFrom === null) st.rollFrom = st.s;
+        if (o.protection && !st.tpEB && st.rollFrom - st.s > 5) { st.tpEB = true; st.handle = -8; st.lastHandle = -8; st.ebUses++; event('tps', 'Train protection: rolling backwards'); }
+      } else if (st.v > 0.5) st.rollFrom = null;
+      if (st.tpEB && st.v === 0) { st.tpTimer += dt; if (st.tpTimer > 3) { st.tpEB = false; st.tpTimer = 0; } } else st.tpTimer = 0;
+      // comfort (EMU): sustained harsh acceleration
+      const aa = Math.abs(st.a);
+      if (aa > 1.2 && effectiveHandle() !== -8) { st.harshT += dt; if (st.harshT > 0.5) { st.comfort -= 2 * dt; } } else st.harshT = 0;
+      // curves: unbalanced lateral acceleration at the front and the tail
+      for (const x of [st.s, st.s - T.L / 2, st.s - T.L]) {
+        const k = ROUTE.curv(x); if (Math.abs(k) < 1e-6) continue;
+        const au = st.v * st.v * Math.abs(k) - G * ROUTE.cant(x) / GAUGE;
+        st.latA = au;
+        if (au > A_DERAIL) crash('Derailed', `Derailed at ${vk.toFixed(0)} km/h in the ${Math.round(1 / Math.abs(k))} m curve (posted ${limitAt(x)} km/h).`);
+      }
+      // ends of the line
+      if (st.s >= ROUTE.L) {
+        const hit = Math.abs(st.v) * KMH;
+        st.s = ROUTE.L; st.v = 0;
+        if (hit > 10) crash('Collision', `Hit the buffer stops at Summit Park at ${hit.toFixed(0)} km/h.`);
+        else if (!st.bufferHit) { st.bufferHit = true; st.comfort -= 10; event('buffer', 'Bumped the buffer stops'); }
+      }
+      if (st.s - T.L <= 0) { const hit = Math.abs(st.v) * KMH; st.s = T.L; st.v = 0; if (hit > 10) crash('Collision', `Ran back into the buffer stops at ${hit.toFixed(0)} km/h.`); }
+      // stations
+      if (st.v === 0) st.stopT += dt; else st.stopT = 0;
+      if (isEMU) emuStations(dt); else freightYard(dt);
+    }
+    function scheduledFor(idx) { return schedule ? schedule[idx] : null; }
+    function scoreStop(err, late, comfort, scale) {
+      const acc = 40 * clamp(1 - (err - scale.e0) / (scale.e1 - scale.e0), 0, 1);
+      const pun = late === null ? 40 : 40 * clamp(1 - (late - 30) / 180, 0, 1);
+      const com = clamp(comfort, 0, 20);
+      return { acc, pun, com, total: acc + pun + com };
+    }
+    function emuStations(dt) {
+      const stn = ROUTE.stations[st.nextStation];
+      if (st.doors === 'open') {
+        st.doorT -= dt;
+        if (st.doorT <= 0) { st.doors = 'closing'; st.doorT = 2; }
+        return;
+      }
+      if (st.doors === 'closing') {
+        st.doorT -= dt;
+        if (st.doorT <= 0) { st.doors = 'closed'; event('ready', 'Doors closed: right away'); if (!stn) st.done = true; }
+        return;
+      }
+      if (!stn) return;
+      if (st.s > stn.platB + 1 && st.v >= 0) {   // ran through the platform
+        st.served.push({ name: stn.name, missed: true, score: { acc: 0, pun: 0, com: 0, total: 0 } });
+        event('missed', `Overran ${stn.name}: passengers left behind`);
+        st.nextStation++; st.comfort = 20;
+        if (st.nextStation >= ROUTE.stations.length) st.done = true;
+        return;
+      }
+      const inPlat = st.s <= stn.platB && st.s - T.L >= stn.platA;
+      if (st.v === 0 && st.stopT > 1 && st.handle < 0 && inPlat) {
+        const err = st.s - stn.stop, sch = scheduledFor(st.nextStation);
+        const late = sch === null ? null : st.t - sch;
+        const sc = scoreStop(Math.abs(err), late, st.comfort, { e0: 0.5, e1: 10 });
+        st.served.push({ name: stn.name, err, t: st.t, late, score: sc });
+        event('stop', `${stn.name}: ${Math.abs(err).toFixed(1)} m ${err < 0 ? 'short' : 'past'}`);
+        st.nextStation++; st.comfort = 20;
+        if (st.nextStation >= ROUTE.stations.length) { st.done = true; st.finishedAt = st.t; }
+        else { st.doors = 'open'; st.doorT = T.dwell; }
+      }
+    }
+    function freightYard(dt) {
+      if (st.done) return;
+      const y = ROUTE.yard;
+      if (st.s > y.signal + 0.5) { crash('Signal passed at danger', `Passed the yard signal at ${(st.v * KMH).toFixed(0)} km/h. The yard was not ready for you.`); return; }
+      if (st.v === 0 && st.stopT > 2 && st.handle < 0 && y.mark - st.s < 40) {
+        const err = st.s - y.mark, sch = scheduledFor(0);
+        const late = sch === null ? null : st.t - sch;
+        const sc = scoreStop(Math.abs(err), late, st.comfort, { e0: 2, e1: 30 });
+        st.served.push({ name: y.name, err, t: st.t, late, score: sc });
+        event('stop', `${y.name}: ${Math.abs(err).toFixed(1)} m from the mark`);
+        st.done = true; st.finishedAt = st.t;
+      }
+    }
+    function score() {
+      const rows = st.served.filter(r => !r.start);
+      const n = isEMU ? ROUTE.stations.length - 1 : 1;
+      const pts = rows.reduce((a, r) => a + r.score.total, 0) - 10 * st.ovsEvents;
+      return { rows, pct: clamp(pts / (100 * n), 0, 1) * 100, ovs: st.ovsEvents };
+    }
+
+    function step(dt = STEP) {
+      if (st.crashed) return;
+      physics(dt);
+      rules(dt);
+    }
+
+    // natural deceleration (no traction, no brakes) at the current state — used by the autopilot
+    function naturalDecel(s = st.s, v = st.v) {
+      const keep = [st.trac, st.effort, st.dyn, st.cyl];
+      st.trac = 0; st.effort = 0; st.dyn = 0; st.cyl = new Float64Array(T.n);
+      const f = forces(s, Math.max(v, 0.01));
+      [st.trac, st.effort, st.dyn, st.cyl] = keep;
+      return (f.res - f.Ft - f.Fgrade) / T.Meff;      // > 0 means it slows down by itself
+    }
+
+    return { T, st, o, step, physics, forces, accel, trainLimit, limitAt, nextLimit, nextTarget, score, naturalDecel, isEMU, schedule, updateLags, adhesion: v => adhesion(v, o.rail, st.sand, T.adhK) };
+  }
+
+  // ── AUTOPILOT: a "perfect" driver. Builds the timetable and drives the demo. ──
+  function autopilot(sim) {
+    const { st, T } = sim;
+    if (st.doors !== 'closed') { st.handle = -3; return; }
+    if (st.tpEB) return;
+    const v = st.v, ap = T.plan.a, lead = T.plan.lead * Math.max(v, 0);
+    const margin = 2 / KMH;
+    const lim = sim.trainLimit() / KMH;
+    let vT = lim - margin;
+    for (const z of ROUTE.zones) {
+      const d = z.a - st.s;
+      if (d > 0 && d < 6000) vT = Math.min(vT, Math.sqrt(Math.max(0, (z.kmh / KMH - margin) ** 2 + 2 * ap * Math.max(0, d - lead - 10))));
+    }
+    const tgt = sim.nextTarget();
+    const nd = sim.naturalDecel();
+    if (tgt && tgt.s > st.s - 20) {
+      const d = tgt.s - st.s;
+      const brakeDist = v * v / (2 * ap) + lead + 40;
+      if (d < brakeDist) {
+        // precise stop: deceleration needed to stop exactly on the mark
+        const aReq = v * v / (2 * Math.max(d, 0.05));
+        if (v < 0.05 && d < 1.5) { st.handle = -3; return; }
+        if (d > 3 && v < 1.5) { st.handle = 1; return; }      // creep up to the mark
+        let best = 0, bestErr = Infinity;
+        for (let k = 0; k <= 7; k++) {
+          const ak = nd + brakeDecel(sim, k);
+          const e = Math.abs(ak - aReq) + (ak < aReq ? 0.02 : 0);
+          if (e < bestErr) { bestErr = e; best = k; }
+        }
+        st.handle = -best;
+        if (d < 0.6 && best === 0) st.handle = -1;
+        return;
+      }
+      vT = Math.min(vT, Math.sqrt(2 * ap * Math.max(0, d - lead - 30)) + 0.5);
+    }
+    const e = vT - v;
+    if (e > 1.2) st.handle = T.notchesP;
+    else if (e > 0.25) st.handle = Math.max(1, Math.round(T.notchesP * e / 1.2));
+    else if (e > -0.25) st.handle = nd > 0.05 && e > 0 ? 1 : (nd < -0.02 ? -1 : 0);
+    else {
+      const need = -e / 4 - nd;            // decelerate the excess away over ~4 s
+      let k = 1; while (k < 7 && brakeDecel(sim, k) < need) k++;
+      st.handle = -k;
+    }
+  }
+  // steady-state brake deceleration of brake step k at the current speed
+  function brakeDecel(sim, k) {
+    const { T, st } = sim;
+    if (k <= 0) return 0;
+    if (sim.isEMU) return k / 7 * T.brake.svc;
+    const v = Math.abs(st.v);
+    const dyn = k / 7 * Math.min(T.dyn.Fmax, T.dyn.P / Math.max(v, 0.1)) * fade(v, T.dyn.v0, T.dyn.v1) * T.nLoco;
+    const air = k >= 2 ? (k - 1) / 6 * T.air.beta * T.M * G : 0;
+    return (dyn + air) / T.Meff;
+  }
+
+  // Timetable: a perfect run on dry rail plus 6 % recovery time, rounded up to the next 15 s.
+  function buildTimetable(trainId) {
+    const sim = createSim(trainId, { rail: 'dry', protection: true });
+    const out = [];
+    let guard = 0;
+    while (!sim.st.done && !sim.st.crashed && guard++ < 120 * 3600) {
+      autopilot(sim); sim.step(STEP);
+    }
+    const rows = sim.st.served.filter(r => !r.start);
+    for (const r of rows) out.push(Math.ceil((r.t * 1.06 + 10) / 15) * 15);
+    return { times: sim.isEMU ? [0, ...out] : out, ideal: rows.map(r => r.t), sim };
+  }
+
+  // ════════════════════════════════════════════════════════════════════
+  //  SETUP
+  // ════════════════════════════════════════════════════════════════════
+  const $ = id => document.getElementById(id);
+  const stage = $('stage');
+  const store = {
+    get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
+    set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+  };
+  const settings = Object.assign({ train: 'emu', mode: 'timetable', rail: 'dry', protection: true, sound: false }, store.get('trainsim_settings', {}));
+  const log = Object.assign({ best_emu: null, best_freight: null, last: null, runs: 0, km: 0 }, store.get('trainsim_log', {}));
+
+  let renderer;
+  try {
+    renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+  } catch (e) {
+    $('btn-start').textContent = 'Unavailable';
+    $('load-msg').textContent = 'WebGL is not available in this browser, so the simulator cannot run.';
+    throw e;
+  }
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
+  renderer.domElement.className = 'gl';
+  stage.prepend(renderer.domElement);
+
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(60, 1, 0.3, 6000);
+  const HORIZON = new THREE.Color('#c9d6df');
+  scene.fog = new THREE.Fog(HORIZON, 500, 3200);
+  scene.background = HORIZON.clone();
+
+  // seeded noise: everyone sees the same valley
+  function hash(n) { n = Math.imul(n ^ (n >>> 15), 0x2c1b3c6d); n = Math.imul(n ^ (n >>> 12), 0x297a2d39); n ^= n >>> 15; return (n >>> 0) / 4294967296; }
+  const smooth = t => t * t * (3 - 2 * t);
+  function noise1(x, seed = 0) { const i = Math.floor(x), f = smooth(x - i); return hash(i * 7919 + seed * 104729) * (1 - f) + hash((i + 1) * 7919 + seed * 104729) * f; }
+  function noise2(x, y, seed = 0) {
+    const i = Math.floor(x), j = Math.floor(y), fx = smooth(x - i), fy = smooth(y - j);
+    const h = (a, b) => hash(a * 7919 + b * 15485863 + seed * 104729);
+    return (h(i, j) * (1 - fx) + h(i + 1, j) * fx) * (1 - fy) + (h(i, j + 1) * (1 - fx) + h(i + 1, j + 1) * fx) * fy;
+  }
+  function mulberry32(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+  const sstep = (a, b, x) => smooth(clamp((x - a) / (b - a), 0, 1));
+
+  // ── track frame: position, forward, right, up (with cant) at chainage s ──
+  const _f = { p: new THREE.Vector3(), fwd: new THREE.Vector3(), right: new THREE.Vector3(), up: new THREE.Vector3() };
+  function frameAt(s, out = _f, withCant = true) {
+    const [x, z] = ROUTE.pos(s), y = ROUTE.elev(s), th = ROUTE.head(s), g = ROUTE.grade(s) / 1000;
+    out.p.set(x, y, z);
+    out.fwd.set(Math.cos(th), g, Math.sin(th)).normalize();
+    const rx = -Math.sin(th), rz = Math.cos(th);
+    const phi = withCant ? Math.atan(ROUTE.cant(s) / GAUGE) * Math.sign(ROUTE.curv(s)) : 0;
+    const c = Math.cos(phi), sn = Math.sin(phi);
+    out.up.set(rx * sn, c, rz * sn);
+    out.right.set(rx * c, -sn, rz * c);
+    return out;
+  }
+  function pointAt(s, w, h, target = new THREE.Vector3()) {
+    const f = frameAt(s, { p: new THREE.Vector3(), fwd: new THREE.Vector3(), right: new THREE.Vector3(), up: new THREE.Vector3() });
+    return target.copy(f.p).addScaledVector(f.right, w).addScaledVector(f.up, h);
+  }
+
+  // ── natural ground around the line ──
+  const BR = ROUTE.bridge;
+  function valley(s) { return s < BR.a - 100 || s > BR.b + 100 ? 0 : Math.sin(Math.PI * clamp((s - (BR.a - 100)) / (BR.b - BR.a + 200), 0, 1)) ** 1.6; }
+  const onBridge = s => sstep(BR.a - 5, BR.a + 25, s) * (1 - sstep(BR.b - 25, BR.b + 5, s));
+  function natOffset(s) {
+    let n = (noise1(s / 180, 3) - 0.5) * 5 + (noise1(s / 700, 7) - 0.5) * 9;
+    for (const st of ROUTE.stations) n *= sstep(260, 420, Math.abs(s - (st.stop - 100)));
+    return n - 21 * valley(s);
+  }
+  function groundY(s, w) {
+    const base = ROUTE.elev(s), aw = Math.abs(w);
+    const t = Math.max(sstep(3.4, 12, aw), onBridge(s));    // embankment / cutting slopes, but open ground under the bridge
+    let y = (base - 0.85) * (1 - t) + (base + natOffset(s)) * t;
+    const hills = sstep(25, 320, aw) * (18 + (noise2(s / 260, w / 140, w > 0 ? 1 : 2) - 0.5) * 34) + (noise2(s / 60, w / 60, 5) - 0.5) * 2.5 * sstep(12, 40, aw);
+    return y + hills * (1 - 0.85 * valley(s));
+  }
+  const RIVER_Y = ROUTE.elev((BR.a + BR.b) / 2) - 17.5;
+
+  // ════════════════════════════════════════════════════════════════════
+  //  WORLD
+  // ════════════════════════════════════════════════════════════════════
+  const hemi = new THREE.HemisphereLight(0xdfeaf5, 0x4a5a3a, 0.95); scene.add(hemi);
+  const sun = new THREE.DirectionalLight(0xfff1dc, 1.35); sun.position.set(-0.4, 0.8, 0.45); scene.add(sun);
+  {   // sky dome with a vertical gradient
+    const g = new THREE.SphereGeometry(5000, 24, 12), col = [], top = new THREE.Color('#5d8cc0'), hor = HORIZON;
+    const pa = g.attributes.position;
+    for (let i = 0; i < pa.count; i++) { const t = clamp(pa.getY(i) / 5000, 0, 1) ** 0.6; const c = hor.clone().lerp(top, t); col.push(c.r, c.g, c.b); }
+    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    var sky = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false }));
+    sky.renderOrder = -1; scene.add(sky);
+  }
+
+  // generic sweep of a 2-D profile [[w, h], …] along the track
+  function sweep(profile, s0, s1, ds, color, { closed = false, cant = true, flat = false } = {}) {
+    const n = Math.max(2, Math.ceil((s1 - s0) / ds) + 1), m = profile.length;
+    const pos = new Float32Array(n * m * 3), idx = [];
+    const f = { p: new THREE.Vector3(), fwd: new THREE.Vector3(), right: new THREE.Vector3(), up: new THREE.Vector3() };
+    for (let i = 0; i < n; i++) {
+      const s = Math.min(s1, s0 + i * ds); frameAt(s, f, cant);
+      for (let j = 0; j < m; j++) {
+        const [w, h] = profile[j], k = (i * m + j) * 3;
+        pos[k] = f.p.x + f.right.x * w + f.up.x * h; pos[k + 1] = f.p.y + f.right.y * w + f.up.y * h; pos[k + 2] = f.p.z + f.right.z * w + f.up.z * h;
+      }
+    }
+    const segs = closed ? m : m - 1;
+    for (let i = 0; i < n - 1; i++) for (let j = 0; j < segs; j++) {
+      const a = i * m + j, b = i * m + (j + 1) % m, c = a + m, d = b + m;
+      idx.push(a, c, b, b, c, d);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+    const mat = color instanceof THREE.Material ? color : new THREE.MeshLambertMaterial({ color, side: THREE.DoubleSide, flatShading: flat });
+    const mesh = new THREE.Mesh(g, mat); scene.add(mesh); return mesh;
+  }
+
+  // terrain ribbon
+  {
+    const W = [-330, -240, -170, -120, -80, -55, -38, -26, -17, -11, -7, -4.6, -3.4, 3.4, 4.6, 7, 11, 17, 26, 38, 55, 80, 120, 170, 240, 330];
+    const ds = 8, S0 = -400, S1 = ROUTE.L + 400, n = Math.ceil((S1 - S0) / ds) + 1, m = W.length;
+    const pos = new Float32Array(n * m * 3), col = new Float32Array(n * m * 3), idx = [];
+    const f = { p: new THREE.Vector3(), fwd: new THREE.Vector3(), right: new THREE.Vector3(), up: new THREE.Vector3() };
+    const grass = new THREE.Color('#5f7d3a'), grass2 = new THREE.Color('#7d8f45'), earth = new THREE.Color('#7a6a4c'), sand = new THREE.Color('#b8a77a'), c = new THREE.Color();
+    for (let i = 0; i < n; i++) {
+      const sRaw = S0 + i * ds, s = clamp(sRaw, 0, ROUTE.L);
+      frameAt(s, f, false);
+      const ext = sRaw - s;               // beyond the ends: carry straight on
+      for (let j = 0; j < m; j++) {
+        const w = W[j], k = (i * m + j) * 3, y = groundY(s, w) + (ext ? (noise2(sRaw / 90, w / 90, 9) - 0.3) * 10 * Math.min(1, Math.abs(ext) / 200) : 0);
+        pos[k] = f.p.x + f.right.x * w + f.fwd.x * ext; pos[k + 1] = y; pos[k + 2] = f.p.z + f.right.z * w + f.fwd.z * ext;
+        const aw = Math.abs(w);
+        c.copy(grass).lerp(grass2, noise2(s / 120, w / 50, 11));
+        if (aw < 12) c.lerp(earth, 0.55 * (1 - sstep(4, 12, aw)));
+        if (y < RIVER_Y + 1.5) c.copy(sand);
+        col[k] = c.r; col[k + 1] = c.g; col[k + 2] = c.b;
+      }
+    }
+    for (let i = 0; i < n - 1; i++) for (let j = 0; j < m - 1; j++) {
+      const a = i * m + j, b = a + 1, cc = a + m, d = b + m; idx.push(a, cc, b, b, cc, d);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    g.setIndex(idx); g.computeVertexNormals();
+    scene.add(new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })));
+    const under = new THREE.Mesh(new THREE.PlaneGeometry(40000, 40000), new THREE.MeshLambertMaterial({ color: '#56703a' }));
+    under.rotation.x = -Math.PI / 2; under.position.set(6000, 40, 2000); scene.add(under);
+    // river
+    const [rx, rz] = ROUTE.pos((BR.a + BR.b) / 2), th = ROUTE.head((BR.a + BR.b) / 2);
+    const water = new THREE.Mesh(new THREE.PlaneGeometry(320, 760), new THREE.MeshLambertMaterial({ color: '#3f6f86' }));
+    water.rotation.set(-Math.PI / 2, -th, 0, 'YXZ'); water.position.set(rx, RIVER_Y, rz); scene.add(water);
+  }
+
+  // track: ballast, rails, sleepers
+  sweep([[-3.3, -0.78], [-1.9, -0.22], [1.9, -0.22], [3.3, -0.78]], -40, ROUTE.L + 40, 6, '#8a8174');
+  const RAIL_W = 0.7175;
+  const railMat = new THREE.MeshLambertMaterial({ color: '#8f8a84' });
+  for (const sg of [-1, 1]) sweep([[sg * RAIL_W - 0.036, -0.17], [sg * RAIL_W - 0.036, 0], [sg * RAIL_W + 0.036, 0], [sg * RAIL_W + 0.036, -0.17]], -20, ROUTE.L + 20, 4, railMat);
+  {
+    const SP = 0.65, n = Math.floor((ROUTE.L + 30) / SP);
+    const geo = new THREE.BoxGeometry(0.25, 0.16, 2.6);
+    const inst = new THREE.InstancedMesh(geo, new THREE.MeshLambertMaterial({ color: '#5b5048' }), n);
+    const f = { p: new THREE.Vector3(), fwd: new THREE.Vector3(), right: new THREE.Vector3(), up: new THREE.Vector3() }, M = new THREE.Matrix4();
+    for (let i = 0; i < n; i++) {
+      frameAt(-15 + i * SP, f); M.makeBasis(f.fwd, f.up, f.right); M.setPosition(f.p.x - f.up.x * 0.25, f.p.y - f.up.y * 0.25, f.p.z - f.up.z * 0.25);
+      inst.setMatrixAt(i, M);
+    }
+    scene.add(inst);
+  }
+  // overhead line: masts every 55 m, contact wire at 5.5 m
+  {
+    const n = Math.floor(ROUTE.L / 55);
+    const mast = new THREE.InstancedMesh(new THREE.BoxGeometry(0.3, 7.4, 0.3), new THREE.MeshLambertMaterial({ color: '#6d7378' }), n);
+    const arm = new THREE.InstancedMesh(new THREE.BoxGeometry(0.12, 0.12, 4.2), new THREE.MeshLambertMaterial({ color: '#6d7378' }), n);
+    const f = { p: new THREE.Vector3(), fwd: new THREE.Vector3(), right: new THREE.Vector3(), up: new THREE.Vector3() }, M = new THREE.Matrix4();
+    for (let i = 0; i < n; i++) {
+      const s = 30 + i * 55; frameAt(s, f, false);
+      M.makeBasis(f.fwd, new THREE.Vector3(0, 1, 0), f.right);
+      M.setPosition(f.p.x + f.right.x * 3.9, ROUTE.elev(s) + 3.2, f.p.z + f.right.z * 3.9); mast.setMatrixAt(i, M);
+      M.setPosition(f.p.x + f.right.x * 1.9, ROUTE.elev(s) + 6.4, f.p.z + f.right.z * 1.9); arm.setMatrixAt(i, M);
+    }
+    scene.add(mast, arm);
+    const pts = [];
+    for (let s = -20; s <= ROUTE.L + 20; s += 11) { const p = pointAt(s, 0, 5.55); pts.push(p.x, p.y, p.z); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+    scene.add(new THREE.Line(g, new THREE.LineBasicMaterial({ color: '#2b2b2b' })));
+  }
+
+  // canvas textures for signs & boards
+  function textTex(draw, w = 256, h = 128) {
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    draw(c.getContext('2d'), w, h);
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
+  }
+  // a board facing the approaching driver, at chainage s, offset w, height h
+  function board(s, w, h, bw, bh, tex, facing = -1, post = true) {
+    const f = frameAt(s, { p: new THREE.Vector3(), fwd: new THREE.Vector3(), right: new THREE.Vector3(), up: new THREE.Vector3() }, false);
+    const grp = new THREE.Group();
+    const pl = new THREE.Mesh(new THREE.PlaneGeometry(bw, bh), new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide, transparent: true }));
+    pl.position.y = h; grp.add(pl);
+    if (post) { const p = new THREE.Mesh(new THREE.BoxGeometry(0.1, h - bh / 2, 0.1), new THREE.MeshLambertMaterial({ color: '#555' })); p.position.y = (h - bh / 2) / 2; grp.add(p); }
+    grp.position.copy(f.p).addScaledVector(f.right, w);
+    grp.position.y = ROUTE.elev(s) - 0.4;
+    grp.lookAt(grp.position.clone().addScaledVector(f.fwd, facing).setY(grp.position.y));
+    scene.add(grp); return grp;
+  }
+  const limitTex = k => textTex((x, w, h) => {
+    x.fillStyle = '#f0ede8'; x.beginPath(); x.arc(w / 2, h / 2, h / 2 - 6, 0, 7); x.fill();
+    x.lineWidth = 12; x.strokeStyle = '#d9302b'; x.stroke();
+    x.fillStyle = '#111'; x.font = `bold ${k >= 100 ? 50 : 60}px sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(k, w / 2, h / 2 + 3);
+  }, 128, 128);
+  for (const z of ROUTE.zones) board(z.a - 5, 2.9, 2.6, 1.1, 1.1, limitTex(z.kmh));
+  // km posts
+  for (let k = 1; k <= 13; k++) board(k * 1000, -3.3, 1.0, 0.5, 0.5, textTex((x, w, h) => { x.fillStyle = '#fff'; x.fillRect(0, 0, w, h); x.fillStyle = '#111'; x.font = 'bold 80px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(k, w / 2, h / 2 + 4); }, 128, 128));
+  // stop markers
+  const stopTex = textTex((x, w, h) => { x.fillStyle = '#F45D00'; x.fillRect(0, 0, w, h); x.fillStyle = '#fff'; x.font = 'bold 92px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('4', w / 2, h / 2 + 6); }, 128, 128);
+  for (const st of ROUTE.stations.slice(1)) board(st.stop, 2.3, 2.2, 0.7, 0.7, stopTex);
+
+  // stations
+  {
+    const nameTex = name => textTex((x, w, h) => {
+      x.fillStyle = '#0d0d0d'; x.fillRect(0, 0, w, h); x.fillStyle = '#F45D00'; x.fillRect(0, h - 14, w, 14);
+      x.fillStyle = '#f0ede8'; x.font = '600 58px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(name, w / 2, h / 2 - 4);
+    }, 512, 128);
+    const conc = new THREE.MeshLambertMaterial({ color: '#b9b4aa', side: THREE.DoubleSide });
+    const roofM = new THREE.MeshLambertMaterial({ color: '#2a2d31' }), postM = new THREE.MeshLambertMaterial({ color: '#3b3f45' });
+    const rnd = mulberry32(42);
+    const house = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshLambertMaterial({ color: '#ffffff' }), ROUTE.stations.length * 14);
+    let hi = 0; const M = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), pp = new THREE.Vector3();
+    for (const st of ROUTE.stations) {
+      sweep([[-5.2, 0.95], [-1.7, 0.95], [-1.7, -0.4]], st.platA, st.platB, 4, conc);
+      sweep([[-2.05, 0.955], [-1.75, 0.955]], st.platA, st.platB, 4, new THREE.MeshBasicMaterial({ color: '#e8c21a', side: THREE.DoubleSide }));
+      const mid = st.stop - 100;
+      for (const ds of [-40, 0, 40]) {
+        const f = frameAt(mid + ds, { p: new THREE.Vector3(), fwd: new THREE.Vector3(), right: new THREE.Vector3(), up: new THREE.Vector3() }, false);
+        const roof = new THREE.Mesh(new THREE.BoxGeometry(14, 0.2, 3.2), roofM);
+        roof.position.copy(f.p).addScaledVector(f.right, -3.9); roof.position.y += 3.9;
+        roof.rotation.y = -ROUTE.head(mid + ds); scene.add(roof);
+        for (const e of [-6, 6]) {
+          const p = new THREE.Mesh(new THREE.BoxGeometry(0.18, 2.95, 0.18), postM);
+          p.position.copy(f.p).addScaledVector(f.right, -4.6).addScaledVector(f.fwd, e); p.position.y += 2.4; scene.add(p);
+        }
+      }
+      const tx = nameTex(st.name);
+      for (const ds of [-75, 45]) {
+        const f = frameAt(mid + ds, { p: new THREE.Vector3(), fwd: new THREE.Vector3(), right: new THREE.Vector3(), up: new THREE.Vector3() }, false);
+        const b = new THREE.Mesh(new THREE.PlaneGeometry(4, 1), new THREE.MeshBasicMaterial({ map: tx, side: THREE.DoubleSide }));
+        b.position.copy(f.p).addScaledVector(f.right, -4.9); b.position.y += 3.1;
+        b.lookAt(b.position.clone().add(f.right)); scene.add(b);
+      }
+      for (let k = 0; k < 14; k++) {
+        const s = mid + (rnd() - 0.5) * 300, w = -(24 + rnd() * 70) * (k % 3 ? 1 : -1);
+        if (Math.abs(w) < 20) continue;
+        const f = frameAt(clamp(s, 0, ROUTE.L), { p: new THREE.Vector3(), fwd: new THREE.Vector3(), right: new THREE.Vector3(), up: new THREE.Vector3() }, false);
+        const hh = 5 + rnd() * 7, bw = 8 + rnd() * 10, bd = 8 + rnd() * 8;
+        pp.copy(f.p).addScaledVector(f.right, w); pp.y = groundY(clamp(s, 0, ROUTE.L), w) + hh / 2 - 0.5;
+        q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), -ROUTE.head(clamp(s, 0, ROUTE.L)) + (rnd() - 0.5) * 0.3);
+        M.compose(pp, q, sc.set(bw, hh, bd)); house.setMatrixAt(hi, M);
+        house.setColorAt(hi, new THREE.Color().setHSL(0.06 + rnd() * 0.08, 0.25 + rnd() * 0.2, 0.55 + rnd() * 0.2)); hi++;
+      }
+    }
+    house.count = hi; scene.add(house);
+  }
+  // bridge: girders, parapets, piers
+  {
+    const steel = new THREE.MeshLambertMaterial({ color: '#7b3b2a', side: THREE.DoubleSide });
+    sweep([[-2.6, -0.8], [-2.6, -2.8], [2.6, -2.8], [2.6, -0.8]], BR.a, BR.b, 5, steel, { closed: true, cant: false });
+    for (const sg of [-1, 1]) sweep([[sg * 2.6, -0.8], [sg * 2.6, 0.9]], BR.a, BR.b, 5, steel, { cant: false });
+    const pierM = new THREE.MeshLambertMaterial({ color: '#8d8a84' });
+    for (let s = BR.a + 40; s < BR.b - 20; s += 45) {
+      const y0 = ROUTE.elev(s) - 2.8, h = y0 - (RIVER_Y - 4);
+      const p = new THREE.Mesh(new THREE.BoxGeometry(2.2, h, 6), pierM);
+      const [x, z] = ROUTE.pos(s); p.position.set(x, y0 - h / 2, z); p.rotation.y = -ROUTE.head(s); scene.add(p);
+    }
+  }
+  // buffer stops at both ends, yard signal
+  for (const [s, dir] of [[ROUTE.L + 1.2, 1], [-1.2, -1]]) {
+    const f = frameAt(clamp(s, 0, ROUTE.L), { p: new THREE.Vector3(), fwd: new THREE.Vector3(), right: new THREE.Vector3(), up: new THREE.Vector3() }, false);
+    const b = new THREE.Mesh(new THREE.BoxGeometry(2, 1.6, 3.4), new THREE.MeshLambertMaterial({ color: '#c0392b' }));
+    b.position.copy(f.p).addScaledVector(f.fwd, dir * 1.2); b.position.y += 0.6; b.rotation.y = -ROUTE.head(clamp(s, 0, ROUTE.L)); scene.add(b);
+  }
+  const signal = (() => {
+    const s = ROUTE.yard.signal;
+    const f = frameAt(s, { p: new THREE.Vector3(), fwd: new THREE.Vector3(), right: new THREE.Vector3(), up: new THREE.Vector3() }, false);
+    const grp = new THREE.Group();
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.2, 4.2, 0.2), new THREE.MeshLambertMaterial({ color: '#333' })); post.position.y = 2.1; grp.add(post);
+    const head = new THREE.Mesh(new THREE.BoxGeometry(0.5, 1.1, 0.4), new THREE.MeshLambertMaterial({ color: '#111' })); head.position.y = 4.4; grp.add(head);
+    const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.16, 12, 8), new THREE.MeshBasicMaterial({ color: '#ff2a1a' })); lamp.position.set(0, 4.6, -0.22); grp.add(lamp);
+    grp.position.copy(f.p).addScaledVector(f.right, 2.6); grp.position.y = ROUTE.elev(s) - 0.3;
+    grp.lookAt(grp.position.clone().addScaledVector(f.fwd, 1).setY(grp.position.y));
+    scene.add(grp);
+    return { grp, lamp };
+  })();
+  const yardTex = textTex((x, w, h) => { x.fillStyle = '#F45D00'; x.fillRect(0, 0, w, h); x.fillStyle = '#fff'; x.font = 'bold 50px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('STOP', w / 2, h / 2 + 4); }, 160, 100);
+  board(ROUTE.yard.mark, 2.3, 2.2, 0.9, 0.56, yardTex);
+
+  // trees
+  {
+    const N = 2600, rnd = mulberry32(7);
+    const crown = new THREE.InstancedMesh(new THREE.ConeGeometry(1, 1, 7), new THREE.MeshLambertMaterial({ color: '#ffffff' }), N);
+    const trunk = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.18, 0.25, 1, 5), new THREE.MeshLambertMaterial({ color: '#4a3826' }), N);
+    const M = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), p = new THREE.Vector3(), tp = new THREE.Vector3();
+    const f = { p: new THREE.Vector3(), fwd: new THREE.Vector3(), right: new THREE.Vector3(), up: new THREE.Vector3() };
+    let n = 0;
+    for (let i = 0; i < N * 3 && n < N; i++) {
+      const s = rnd() * ROUTE.L, side = rnd() < 0.5 ? -1 : 1, w = side * (16 + rnd() ** 1.6 * 300);
+      if (ROUTE.stations.some(st => Math.abs(s - (st.stop - 100)) < 230 && Math.abs(w) < 110)) continue;
+      if (noise2(s / 300, w / 200, 21) < 0.42) continue;           // clumps and clearings
+      const y = groundY(s, w); if (y < RIVER_Y + 1) continue;
+      frameAt(s, f, false); p.copy(f.p).addScaledVector(f.right, w);
+      const h = 7 + rnd() * 9, r = 1.6 + rnd() * 1.6;
+      q.identity();
+      M.compose(tp.set(p.x, y + h * 0.5 + 1.6, p.z), q, sc.set(r, h, r)); crown.setMatrixAt(n, M);
+      crown.setColorAt(n, new THREE.Color().setHSL(0.27 + rnd() * 0.08, 0.35 + rnd() * 0.15, 0.22 + rnd() * 0.1));
+      M.compose(tp.set(p.x, y + 1.0, p.z), q, sc.set(1, 2.2, 1)); trunk.setMatrixAt(n, M);
+      n++;
+    }
+    crown.count = trunk.count = n; scene.add(crown, trunk);
+  }
+
+  // ════════════════════════════════════════════════════════════════════
+  //  ROLLING STOCK MODELS — local +x forward, +y up, +z right
+  // ════════════════════════════════════════════════════════════════════
+  const mats = {};
+  const lam = c => mats[c] || (mats[c] = new THREE.MeshLambertMaterial({ color: c }));
+  const emuSide = textTex((x, w, h) => {
+    x.fillStyle = '#ecebe6'; x.fillRect(0, 0, w, h);
+    x.fillStyle = '#1d2228'; x.fillRect(0, h * 0.28, w, h * 0.3);
+    x.fillStyle = '#ecebe6'; for (let i = 0; i < 10; i++) x.fillRect(i * w / 10, h * 0.28, 4, h * 0.3);
+    x.fillStyle = '#F45D00'; x.fillRect(0, h * 0.66, w, h * 0.08);
+    x.fillStyle = '#c9c7c0'; for (const d of [0.2, 0.8]) x.fillRect(w * d - 22, h * 0.22, 44, h * 0.72);
+    x.fillStyle = '#1d2228'; for (const d of [0.2, 0.8]) x.fillRect(w * d - 18, h * 0.28, 15, h * 0.28), x.fillRect(w * d + 3, h * 0.28, 15, h * 0.28);
+  }, 1024, 128);
+  const emuFront = textTex((x, w, h) => {
+    x.fillStyle = '#ecebe6'; x.fillRect(0, 0, w, h);
+    x.fillStyle = '#F45D00'; x.fillRect(0, h * 0.55, w, h * 0.45);
+    x.fillStyle = '#14181d'; x.fillRect(w * 0.08, h * 0.12, w * 0.84, h * 0.36);
+    x.fillStyle = '#fffbe0'; x.fillRect(w * 0.1, h * 0.7, w * 0.14, h * 0.08); x.fillRect(w * 0.76, h * 0.7, w * 0.14, h * 0.08);
+  }, 256, 256);
+  const locoSide = textTex((x, w, h) => {
+    x.fillStyle = '#F45D00'; x.fillRect(0, 0, w, h);
+    x.fillStyle = '#1b1b1b'; x.fillRect(0, h * 0.78, w, h * 0.22);
+    x.fillStyle = '#c94c00'; for (let i = 1; i < 14; i++) x.fillRect(i * w / 14, h * 0.1, 3, h * 0.6);
+    x.fillStyle = '#1b1b1b'; x.font = 'bold 40px sans-serif'; x.fillText('CVR 4417', w * 0.42, h * 0.55);
+  }, 1024, 128);
+  const cabFront = textTex((x, w, h) => {
+    x.fillStyle = '#F45D00'; x.fillRect(0, 0, w, h);
+    x.fillStyle = '#14181d'; x.fillRect(w * 0.1, h * 0.1, w * 0.36, h * 0.35); x.fillRect(w * 0.54, h * 0.1, w * 0.36, h * 0.35);
+    x.fillStyle = '#1b1b1b'; x.fillRect(0, h * 0.8, w, h * 0.2);
+    x.fillStyle = '#fffbe0'; x.beginPath(); x.arc(w * 0.5, h * 0.62, 10, 0, 7); x.fill();
+  }, 256, 256);
+  const hopperSide = textTex((x, w, h) => {
+    x.fillStyle = '#8e8c86'; x.fillRect(0, 0, w, h);
+    x.fillStyle = '#7a7872'; for (let i = 1; i < 12; i++) x.fillRect(i * w / 12 - 3, 0, 6, h);
+    x.fillStyle = '#3a3a3a'; x.font = 'bold 22px sans-serif'; x.fillText('CEDAR VALLEY GRAIN', w * 0.33, h * 0.4);
+  }, 512, 128);
+  const sideMat = (tex, rep = 1) => { const m = new THREE.MeshLambertMaterial({ map: tex }); return m; };
+
+  function bogie(grp, x, w = 2.5) {
+    const b = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.75, w), lam('#2b2d30')); b.position.set(x, 0.55, 0); grp.add(b);
+  }
+  function makeVehicle(v, lead) {
+    const grp = new THREE.Group();
+    if (v.type === 'dmc' || v.type === 'tc') {
+      const L = v.len - 0.6;
+      const side = sideMat(emuSide), roof = lam('#bdbcb6'), end = lam('#d4d3cd'), front = sideMat(emuFront);
+      const cabFwd = v.type === 'dmc' && !v.rear, cabBack = v.type === 'dmc' && v.rear;
+      const body = new THREE.Mesh(new THREE.BoxGeometry(L, 3.1, 2.9), [cabFwd ? front : end, cabBack ? front : end, roof, lam('#333'), side, side]);
+      body.position.y = 2.5; grp.add(body);
+      bogie(grp, v.bogie); bogie(grp, -v.bogie);
+      if (v.type === 'dmc') {
+        const p = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.5, 1.4), lam('#55595e')); p.position.set(cabFwd ? -6 : 6, 4.3, 0); grp.add(p);
+        if (cabFwd) {
+          const lamps = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.18, 2.2), new THREE.MeshBasicMaterial({ color: '#fffbe0' })); lamps.position.set(L / 2 + 0.01, 1.6, 0); grp.add(lamps);
+        }
+      }
+    } else if (v.type === 'loco') {
+      const frame = new THREE.Mesh(new THREE.BoxGeometry(v.len - 0.4, 0.55, 3.0), lam('#1b1b1b')); frame.position.y = 1.35; grp.add(frame);
+      const hood = new THREE.Mesh(new THREE.BoxGeometry(v.len - 4.6, 2.3, 2.3), [lam('#F45D00'), lam('#F45D00'), lam('#2b2b2b'), lam('#222'), sideMat(locoSide), sideMat(locoSide)]);
+      hood.position.set(-1.9, 2.8, 0); grp.add(hood);
+      const cab = new THREE.Mesh(new THREE.BoxGeometry(3.2, 2.6, 3.0), [sideMat(cabFront), lam('#F45D00'), lam('#2b2b2b'), lam('#222'), lam('#F45D00'), lam('#F45D00')]);
+      cab.position.set(v.len / 2 - 2.0, 2.95, 0); grp.add(cab);
+      const nose = new THREE.Mesh(new THREE.BoxGeometry(0.6, 1.4, 2.4), lam('#F45D00')); nose.position.set(v.len / 2 - 0.1, 2.3, 0); grp.add(nose);
+      bogie(grp, v.bogie, 2.7); bogie(grp, -v.bogie, 2.7);
+    } else {
+      const body = new THREE.Mesh(new THREE.BoxGeometry(v.len - 1.0, 2.7, 3.1), [lam('#85837d'), lam('#85837d'), lam('#77756f'), lam('#555'), sideMat(hopperSide), sideMat(hopperSide)]);
+      body.position.y = 2.75; grp.add(body);
+      for (const x of [-3.2, 0, 3.2]) { const c = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.9, 2.6), lam('#5f5d58')); c.position.set(x, 1.1, 0); grp.add(c); }
+      bogie(grp, v.bogie); bogie(grp, -v.bogie);
+    }
+    grp.matrixAutoUpdate = false;
+    scene.add(grp);
+    return grp;
+  }
+  let trainMeshes = [];
+  function buildTrainModel(T) {
+    for (const g of trainMeshes) scene.remove(g);
+    trainMeshes = T.vehicles.map((v, i) => makeVehicle(v, i === 0));
+  }
+  const _fa = { p: new THREE.Vector3(), fwd: new THREE.Vector3(), right: new THREE.Vector3(), up: new THREE.Vector3() };
+  const _fb = { p: new THREE.Vector3(), fwd: new THREE.Vector3(), right: new THREE.Vector3(), up: new THREE.Vector3() };
+  const _x = new THREE.Vector3(), _y = new THREE.Vector3(), _z = new THREE.Vector3();
+  function placeTrain(sim) {
+    const { T, st } = sim;
+    for (let i = 0; i < T.n; i++) {
+      const sc = st.s - T.off[i], b = T.vehicles[i].bogie;
+      frameAt(sc + b, _fa); frameAt(sc - b, _fb);
+      _x.subVectors(_fa.p, _fb.p).normalize();
+      _y.addVectors(_fa.up, _fb.up).normalize();
+      _z.crossVectors(_x, _y).normalize(); _y.crossVectors(_z, _x);
+      const g = trainMeshes[i];
+      g.matrix.makeBasis(_x, _y, _z);
+      g.matrix.setPosition((_fa.p.x + _fb.p.x) / 2, (_fa.p.y + _fb.p.y) / 2, (_fa.p.z + _fb.p.z) / 2);
+      g.matrixWorldNeedsUpdate = true;
+    }
+  }
+
+  // ════════════════════════════════════════════════════════════════════
+  //  GAME
+  // ════════════════════════════════════════════════════════════════════
+  let sim = null, phase = 'menu', camMode = 'cab', timeScale = 1, autoOn = false, autoUsed = false;
+  let accum = 0, evIdx = 0, finishT = 0, builtFor = null;
+  const timetables = {};
+  const CLOCK0 = { emu: 8 * 3600, freight: 5 * 3600 + 40 * 60 };
+  const look = { yaw: 0, pitch: 0, orbit: 3.5, elev: 0.28, dist: 40, side: null };
+
+  function timetable(id) { return timetables[id] || (timetables[id] = buildTimetable(id)); }
+  const fmtClock = sec => { sec = Math.round(sec); const h = Math.floor(sec / 3600) % 24, m = Math.floor(sec / 60) % 60, s = sec % 60; return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`; };
+  const fmtDelta = d => { const a = Math.abs(Math.round(d)); return `${d < 0 ? '−' : '+'}${Math.floor(a / 60)}:${String(a % 60).padStart(2, '0')}`; };
+  const fmtDist = d => d >= 1000 ? `${(d / 1000).toFixed(2)} km` : `${Math.max(0, d).toFixed(0)} m`;
+
+  function newRun() {
+    const id = settings.train;
+    const sch = settings.mode === 'timetable' ? timetable(id).times : null;
+    sim = createSim(id, { rail: settings.rail, mode: settings.mode, protection: settings.protection, schedule: sch });
+    if (builtFor !== id) { buildTrainModel(sim.T); builtFor = id; buildLever(); }
+    signal.lamp.material.color.set(id === 'freight' ? '#ff2a1a' : '#2aff6a');
+    accum = 0; evIdx = 0; finishT = 0; autoOn = false; autoUsed = false; look.side = null; look.yaw = look.pitch = 0;
+    look.dist = id === 'freight' ? 55 : 42;
+    placeTrain(sim);
+    updateNumbers();
+    $('r-db').style.display = id === 'freight' ? '' : 'none';
+    $('r-cyl').style.display = id === 'freight' ? '' : 'none';
+    $('h-stop-lbl').textContent = id === 'freight' ? 'Destination' : 'Next stop';
+  }
+  function showOv(id) { for (const o of ['ov-start', 'ov-pause', 'ov-crash', 'ov-finish']) $(o).classList.toggle('show', o === id); }
+  function startRun() {
+    newRun();
+    phase = 'run'; showOv(null); $('hud').classList.remove('hidden');
+    $('bar-status').textContent = `${sim.T.name} · ${RAIL[settings.rail].name} · ${settings.mode === 'timetable' ? 'Timetable' : 'Free run'}`;
+    if (settings.sound) audioInit();
+    stage.focus?.();
+  }
+  function toMenu() { phase = 'menu'; showOv('ov-start'); $('hud').classList.add('hidden'); newRun(); $('bar-status').textContent = 'Choose a train and press Depart'; }
+  function pause(on) {
+    if (on && phase === 'run') { phase = 'paused'; showOv('ov-pause'); }
+    else if (!on && phase === 'paused') { phase = 'run'; showOv(null); }
+  }
+
+  // ── controller ──
+  function setHandle(h) {
+    if (!sim || phase !== 'run') return;
+    const st = sim.st;
+    h = clamp(Math.round(h), -8, sim.T.notchesP);
+    if (st.tpEB) h = -8;
+    st.handle = h;
+    if (autoOn) { autoOn = false; flash('Autopilot <b>off</b>'); }
+  }
+  const handleName = h => h === -8 ? 'EB' : h < 0 ? `B${-h}` : h === 0 ? 'N' : `P${h}`;
+  function buildLever() {
+    const lv = $('lever'); lv.innerHTML = '';
+    const nP = TRAINS[settings.train].notchesP;
+    for (let h = nP; h >= -8; h--) {
+      const d = document.createElement('div');
+      d.className = 'notch ' + (h > 0 ? 'p' : h === 0 ? 'n' : h === -8 ? 'eb' : 'b');
+      d.dataset.h = h;
+      const desc = h > 0 ? `${Math.round(100 * h / nP)} %` : h === 0 ? 'coast' : h === -8 ? 'emergency' : settings.train === 'emu' ? `${(-h / 7).toFixed(2)} m/s²` : h === -1 ? 'dynamic' : `air ${Math.round(100 * (-h - 1) / 6)} %`;
+      d.innerHTML = `<span>${handleName(h)}</span><span>${desc}</span>`;
+      lv.appendChild(d);
+    }
+  }
+  {
+    const lv = $('lever'); let drag = false;
+    const pick = e => { const el = document.elementFromPoint(e.clientX, e.clientY); const n = el && el.closest('.notch'); if (n) setHandle(+n.dataset.h); };
+    lv.addEventListener('pointerdown', e => { drag = true; lv.setPointerCapture(e.pointerId); pick(e); e.preventDefault(); });
+    lv.addEventListener('pointermove', e => { if (drag) pick(e); });
+    lv.addEventListener('pointerup', () => drag = false);
+    lv.addEventListener('pointercancel', () => drag = false);
+  }
+
+  // ── keyboard ──
+  const keys = new Set();
+  let lastNotchKey = 0;
+  window.addEventListener('keydown', e => {
+    const k = e.key.toLowerCase();
+    if (['arrowup', 'arrowdown', ' ', 'backspace'].includes(k) && phase === 'run') e.preventDefault();
+    if (phase === 'run') {
+      const now = performance.now();
+      if ((k === 'w' || k === 'arrowup' || k === 's' || k === 'arrowdown') && (!e.repeat || now - lastNotchKey > 140)) {
+        lastNotchKey = now;
+        setHandle(sim.st.handle + (k === 'w' || k === 'arrowup' ? 1 : -1));
+      }
+      if (k === 'x') setHandle(0);
+      if (k === 'e' || k === 'backspace') setHandle(-8);
+      if (k === 'z') sim.st.sand = true;
+      if ((k === 'h' || k === ' ') && !e.repeat) horn();
+      if (k === 'c' && !e.repeat) cycleCam();
+      if (k === 't' && !e.repeat) { timeScale = timeScale === 4 ? 1 : timeScale * 2; }
+      if (k === 'o' && !e.repeat) { autoOn = !autoOn; if (autoOn) autoUsed = true; flash(`Autopilot <b>${autoOn ? 'on' : 'off'}</b>${autoOn ? '<small>This run will not be scored</small>' : ''}`); }
+      if ((k === 'p' || k === 'escape') && !e.repeat) pause(true);
+    } else if (phase === 'paused' && (k === 'p' || k === 'escape') && !e.repeat) pause(false);
+    else if (phase === 'menu' && k === 'enter' && !$('btn-start').disabled) startRun();
+    keys.add(k);
+  });
+  window.addEventListener('keyup', e => { const k = e.key.toLowerCase(); keys.delete(k); if (k === 'z' && sim) sim.st.sand = false; });
+  window.addEventListener('blur', () => { keys.clear(); if (sim) sim.st.sand = false; });
+
+  // touch buttons
+  if (window.matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window) stage.classList.add('touch');
+  $('t-sand').addEventListener('pointerdown', e => { if (sim) sim.st.sand = true; $('t-sand').classList.add('on'); e.preventDefault(); });
+  for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) $('t-sand').addEventListener(ev, () => { if (sim) sim.st.sand = false; $('t-sand').classList.remove('on'); });
+  $('t-cam').addEventListener('click', cycleCam);
+  $('t-pause').addEventListener('click', () => pause(true));
+
+  // ── camera ──
+  function cycleCam() { camMode = camMode === 'cab' ? 'chase' : camMode === 'chase' ? 'side' : 'cab'; look.yaw = look.pitch = 0; look.side = null; flash(`Camera: <b>${camMode === 'cab' ? 'Cab' : camMode === 'chase' ? 'Chase' : 'Lineside'}</b>`); }
+  {
+    let dragging = false, px = 0, py = 0;
+    const cv = renderer.domElement;
+    cv.addEventListener('pointerdown', e => { dragging = true; px = e.clientX; py = e.clientY; cv.setPointerCapture(e.pointerId); });
+    cv.addEventListener('pointermove', e => {
+      if (!dragging) return;
+      const dx = (e.clientX - px) / 300, dy = (e.clientY - py) / 300; px = e.clientX; py = e.clientY;
+      if (camMode === 'cab') { look.yaw = clamp(look.yaw - dx, -2.4, 2.4); look.pitch = clamp(look.pitch - dy, -0.6, 0.5); }
+      else if (camMode === 'chase') { look.orbit -= dx * 2; look.elev = clamp(look.elev + dy, 0.03, 1.3); }
+    });
+    cv.addEventListener('pointerup', () => dragging = false);
+    cv.addEventListener('wheel', e => { if (camMode === 'chase') { look.dist = clamp(look.dist * (1 + Math.sign(e.deltaY) * 0.1), 15, 220); e.preventDefault(); } }, { passive: false });
+  }
+  const _c = { p: new THREE.Vector3(), fwd: new THREE.Vector3(), right: new THREE.Vector3(), up: new THREE.Vector3() };
+  const _t = new THREE.Vector3(), _q = new THREE.Vector3();
+  function updateCamera() {
+    if (!sim) return;
+    const s = sim.st.s;
+    if (camMode === 'cab') {
+      frameAt(s - 1.4, _c);
+      camera.position.copy(_c.p).addScaledVector(_c.up, sim.isEMU ? 2.85 : 3.6).addScaledVector(_c.right, sim.isEMU ? 0 : -0.6);
+      frameAt(s + 70, _f);
+      _t.copy(_f.p).addScaledVector(_f.up, 1.5);
+      if (look.yaw || look.pitch) {
+        _q.subVectors(_t, camera.position);
+        _q.applyAxisAngle(new THREE.Vector3(0, 1, 0), look.yaw);
+        _q.y += look.pitch * _q.length();
+        _t.copy(camera.position).add(_q);
+      }
+      camera.up.copy(_c.up);
+      camera.lookAt(_t);
+    } else if (camMode === 'chase') {
+      frameAt(s - (sim.isEMU ? 12 : 11), _c);
+      const h = -ROUTE.head(s) + look.orbit;
+      _t.copy(_c.p); _t.y += 2.5;
+      camera.position.set(_t.x + Math.cos(h) * Math.cos(look.elev) * look.dist, _t.y + Math.sin(look.elev) * look.dist, _t.z - Math.sin(h) * Math.cos(look.elev) * look.dist);
+      const gy = groundY(clamp(s, 0, ROUTE.L), 0) + 2;
+      if (camera.position.y < gy) camera.position.y = gy;
+      camera.up.set(0, 1, 0); camera.lookAt(_t);
+    } else {
+      if (look.side === null || s > look.side + sim.T.L * 0.6 + 80 || s < look.side - 900) look.side = clamp(s + 320, 0, ROUTE.L);
+      const w = 16 * (Math.floor(look.side / 37) % 2 ? 1 : -1);
+      frameAt(look.side, _c, false);
+      camera.position.copy(_c.p).addScaledVector(_c.right, w);
+      camera.position.y = Math.max(groundY(look.side, w), ROUTE.elev(look.side) - 2) + 2.4;
+      frameAt(clamp(s - 10, 0, ROUTE.L), _f);
+      camera.up.set(0, 1, 0); camera.lookAt(_f.p.x, _f.p.y + 2, _f.p.z);
+    }
+  }
+
+  // ── messages ──
+  let msgTimer = null;
+  function flash(html, ms = 2200) {
+    const m = $('msg'); m.innerHTML = html; m.classList.add('show');
+    clearTimeout(msgTimer); msgTimer = setTimeout(() => m.classList.remove('show'), ms);
+  }
+  function handleEvents() {
+    const ev = sim.st.events;
+    while (evIdx < ev.length) {
+      const e = ev[evIdx++];
+      if (e.type === 'stop') {
+        const r = sim.st.served[sim.st.served.length - 1];
+        const late = r.late === null ? '' : ` · ${r.late > 30 ? fmtDelta(r.late) + ' late' : 'on time'}`;
+        flash(`${r.name}<small>${Math.abs(r.err).toFixed(1)} m ${r.err < 0 ? 'short of' : 'past'} the mark${late} · ${Math.round(r.score.total)} pts</small>`, 4000);
+      } else if (e.type === 'missed') flash(`<b>Overran</b> the platform<small>${e.text}</small>`, 3500);
+      else if (e.type === 'tps') flash(`<b>Protection brake</b><small>${e.text.replace('Train protection: ', '')}</small>`, 3500);
+      else if (e.type === 'ready') flash('Doors closed<small>Right away</small>', 1800);
+      else if (e.type === 'buffer') flash('<b>Bump!</b><small>Touched the buffer stops</small>', 2500);
+    }
+  }
+
+  // ── HUD ──
+  const planCv = $('plan'), pctx = planCv.getContext('2d');
+  let hudFrame = 0;
+  function updateHUD() {
+    if (!sim) return;
+    const { st, T } = sim;
+    const vk = st.v * KMH;
+    $('h-spd').textContent = Math.abs(vk) < 0.5 ? '0' : Math.abs(vk).toFixed(0);
+    const lim = sim.trainLimit();
+    $('h-lim').textContent = lim;
+    const over = vk > lim + 3;
+    $('h-lim').classList.toggle('over', over); $('h-spd').classList.toggle('over', over);
+    const nl = sim.nextLimit();
+    $('h-next').textContent = nl ? `${nl.kmh} · ${fmtDist(nl.dist)}` : '—';
+    $('h-acc').textContent = `${st.a >= 0 ? '+' : '−'}${Math.abs(st.a).toFixed(2)} m/s²`;
+    const brk = st.Fb + st.Fregen + st.Fdyn, net = st.Ft - brk, maxF = T.Fmax;
+    const eff = $('h-eff');
+    eff.className = net < 0 ? 'brk' : '';
+    const wpc = Math.min(50, Math.abs(net) / maxF * 50);
+    eff.style.left = net < 0 ? `${50 - wpc}%` : '50%'; eff.style.width = `${wpc}%`;
+    $('h-te').textContent = net >= 0 ? `${(st.Ft / 1000).toFixed(0)} kN` : `−${(brk / 1000).toFixed(0)} kN`;
+    const p = (st.Ft - st.Fregen - st.Fdyn) * Math.abs(st.v) / 1000;
+    $('h-pow').textContent = `${p >= 0 ? '' : '−'}${Math.abs(p).toFixed(0)} kW`;
+    const gr = ROUTE.grade(st.s - T.L / 2);
+    $('h-grade').textContent = `${gr > 0.05 ? '▲ ' : gr < -0.05 ? '▼ ' : ''}${Math.abs(gr).toFixed(1)} ‰`;
+    $('h-mu').textContent = st.mu.toFixed(2);
+    $('h-kwh').textContent = `${((st.Ein - st.Eregen) / 3.6e6).toFixed(1)} kWh`;
+    if (!sim.isEMU) {
+      $('h-db').textContent = `${(st.Fdrawbar / 1000).toFixed(0)} kN`;
+      $('h-cylF').style.width = `${Math.min(100, st.cyl[0] * 80)}%`;
+      $('h-cylR').style.width = `${Math.min(100, st.cyl[T.n - 1] * 80)}%`;
+    }
+    // next stop / clock
+    const tgt = sim.nextTarget();
+    $('h-stop').textContent = tgt ? tgt.name : (st.done ? 'Terminated' : '—');
+    $('h-dist').textContent = tgt ? (tgt.s - st.s < 0 ? `${(st.s - tgt.s).toFixed(1)} m past` : fmtDist(tgt.s - st.s)) : '—';
+    const c0 = CLOCK0[T.id];
+    $('h-clock').textContent = fmtClock(c0 + st.t);
+    if (sim.schedule && tgt) {
+      const due = sim.schedule[tgt.idx], d = st.t - due;
+      $('h-sched').innerHTML = `${fmtClock(c0 + due).slice(0, 5)} <span class="${d > 30 ? 'late' : 'ontime'}">${fmtDelta(d)}</span>`;
+    } else $('h-sched').textContent = settings.mode === 'free' ? 'free run' : '—';
+    // controller
+    const eh = st.tpEB ? -8 : st.handle;
+    $('h-handle').textContent = handleName(eh) + (st.doors !== 'closed' ? ' · HOLD' : '');
+    for (const n of $('lever').children) n.classList.toggle('on', +n.dataset.h === eh);
+    const fl = (id, on, bad) => { const e = $(id); e.className = on ? (bad ? 'bad' : 'on') : ''; };
+    fl('f-slip', st.slip, true); fl('f-wsp', st.slide, true); fl('f-sand', st.sand); fl('f-door', st.doors !== 'closed');
+    fl('f-tp', st.tpEB, true); fl('f-auto', autoOn); fl('f-time', timeScale > 1); $('f-time').textContent = `×${timeScale}`;
+    $('warn').classList.toggle('show', over || st.tpEB);
+    $('warn').textContent = st.tpEB ? 'PROTECTION BRAKE' : 'OVERSPEED';
+    $('hint').innerHTML = hintText();
+    if (hudFrame++ % 3 === 0) drawPlan();
+  }
+  function hintText() {
+    const { st, T } = sim;
+    if (st.tpEB) return 'Protection brake applied: wait for the train to stand';
+    if (st.doors === 'open') return `Doors open · ${Math.ceil(st.doorT)} s`;
+    if (st.doors === 'closing') return 'Doors closing';
+    if (st.t < 10 && st.v === 0 && st.handle < 1) return 'Press <kbd>W</kbd> to release the brakes and take power';
+    if (st.slip && !st.sand) return 'Wheelslip: ease off a notch or hold <kbd>Z</kbd> to sand';
+    const tgt = sim.nextTarget();
+    if (sim.isEMU && tgt && st.v === 0) {
+      const stn = ROUTE.stations[tgt.idx];
+      if (st.s <= stn.platB && st.s - T.L >= stn.platA && st.handle >= 0) return 'Apply a brake step (<kbd>S</kbd>) to release the doors';
+      if (st.s < stn.platA + T.L && st.s > stn.platA - 300) return `Stopped ${(stn.stop - st.s).toFixed(0)} m short: draw up to the 4 marker`;
+    }
+    if (!sim.isEMU && st.v === 0 && ROUTE.yard.mark - st.s >= 40 && ROUTE.yard.mark - st.s < 400) return `${(ROUTE.yard.mark - st.s).toFixed(0)} m to the stop board: draw up`;
+    return '';
+  }
+  function drawPlan() {
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const W = planCv.clientWidth, H = planCv.clientHeight;
+    if (!W || !H) return;
+    if (planCv.width !== Math.round(W * dpr)) { planCv.width = Math.round(W * dpr); planCv.height = Math.round(H * dpr); }
+    const x = pctx; x.setTransform(dpr, 0, 0, dpr, 0, 0); x.clearRect(0, 0, W, H);
+    const { st, T } = sim, s0 = st.s, D = sim.isEMU ? 4000 : 5000, padL = 30, padR = 8, top = 8, bot = 16;
+    const X = d => padL + d / D * (W - padL - padR);
+    const vmax = ROUTE.lineMax[T.id] + 10, Y = v => top + (1 - v / vmax) * (H - top - bot);
+    // gradient band
+    let eMin = Infinity, eMax = -Infinity;
+    for (let d = 0; d <= D; d += 50) { const e = ROUTE.elev(s0 + d); eMin = Math.min(eMin, e); eMax = Math.max(eMax, e); }
+    const span = Math.max(20, eMax - eMin), mid = (eMin + eMax) / 2;
+    x.beginPath(); x.moveTo(X(0), H - bot);
+    for (let d = 0; d <= D; d += 25) x.lineTo(X(d), H - bot - 6 - ((ROUTE.elev(s0 + d) - mid) / span + 0.5) * 22);
+    x.lineTo(X(D), H - bot); x.closePath(); x.fillStyle = 'rgba(240,237,232,0.13)'; x.fill();
+    // grid
+    x.font = '9px "DM Mono", monospace'; x.fillStyle = 'rgba(122,117,112,0.9)'; x.strokeStyle = 'rgba(240,237,232,0.07)';
+    for (let v = 0; v <= vmax; v += sim.isEMU ? 40 : 20) { x.beginPath(); x.moveTo(padL, Y(v)); x.lineTo(W - padR, Y(v)); x.stroke(); x.fillText(v, 4, Y(v) + 3); }
+    for (let d = 0; d <= D; d += 1000) x.fillText(`${d / 1000} km`, X(d) + 2, H - 4);
+    // stations / targets
+    const tgts = sim.isEMU ? ROUTE.stations.map(s => ({ s: s.stop, name: s.name })) : [{ s: ROUTE.yard.mark, name: 'Yard' }];
+    for (const t of tgts) {
+      const d = t.s - s0; if (d < 0 || d > D) continue;
+      x.fillStyle = '#F45D00'; x.fillRect(X(d) - 1, top, 2, H - top - bot);
+      x.fillText(t.name.toUpperCase(), Math.min(X(d) + 3, W - 60), top + 9);
+    }
+    // braking curve: the highest speed from which every limit and stop ahead can still be met
+    const ap = T.plan.a;
+    x.beginPath(); x.strokeStyle = '#4aa3ff'; x.lineWidth = 1.5;
+    for (let d = 0; d <= D; d += 20) {
+      const sx = s0 + d;
+      let v = sim.limitAt(sx) / KMH;
+      for (const z of ROUTE.zones) if (z.a > sx && z.a - sx < 8000) v = Math.min(v, Math.sqrt((z.kmh / KMH) ** 2 + 2 * ap * (z.a - sx)));
+      const tg = sim.nextTarget();
+      if (tg && tg.s >= sx) v = Math.min(v, Math.sqrt(2 * ap * (tg.s - sx)));
+      if (d === 0) x.moveTo(X(d), Y(v * KMH)); else x.lineTo(X(d), Y(v * KMH));
+    }
+    x.stroke();
+    // limit steps (front of train)
+    x.beginPath(); x.strokeStyle = '#F45D00'; x.lineWidth = 2;
+    let prev = null;
+    for (let d = 0; d <= D; d += 10) {
+      const l = d === 0 ? sim.trainLimit() : sim.limitAt(s0 + d);
+      if (prev === null) x.moveTo(X(d), Y(l)); else if (l !== prev) { x.lineTo(X(d), Y(prev)); x.lineTo(X(d), Y(l)); }
+      prev = l;
+    }
+    x.lineTo(X(D), Y(prev)); x.stroke();
+    // own speed
+    x.fillStyle = '#f0ede8'; x.beginPath(); x.arc(X(0), Y(Math.max(0, st.v * KMH)), 4, 0, 7); x.fill();
+  }
+
+  // ── numbers panel ──
+  function updateNumbers() {
+    const T = sim.T, row = (k, v) => `<div class="rec-row"><span class="rec-key">${k}</span><span class="rec-val" style="font-size:1.2rem">${v}</span></div>`;
+    let h = row('Consist', T.id === 'emu' ? '4 cars' : '2 locos + 30 hoppers');
+    h += row('Mass', `${(T.M / 1000).toFixed(0)} t`) + row('Length', `${T.L.toFixed(0)} m`);
+    h += row('Power at rail', `${(T.P / 1e6).toFixed(1)} MW`) + row('Max tractive effort', `${(T.Fmax / 1000).toFixed(0)} kN`);
+    h += row('Top speed', `${ROUTE.lineMax[T.id]} km/h`);
+    h += row('Davis A · B · C', `${(T.A / 1000).toFixed(1)} kN · ${(T.B / 1000).toFixed(2)} · ${(T.C / 1000).toFixed(4)}`);
+    $('train-numbers').innerHTML = h;
+  }
+
+  // ── run end ──
+  function showCrash() {
+    phase = 'crashed';
+    $('crash-title').innerHTML = sim.st.crashed.title.split(' ').length > 1 ? sim.st.crashed.title.replace(/ (\S+)$/, '<br><span>$1.</span>') : `${sim.st.crashed.title}<span>.</span>`;
+    $('crash-reason').textContent = sim.st.crashed.reason;
+    showOv('ov-crash');
+    log.runs++; log.km += sim.st.odo / 1000; log.last = 'Incident'; saveLog();
+  }
+  function showFinish() {
+    phase = 'finished';
+    const sc = sim.score(), id = sim.T.id, st = sim.st;
+    const scored = settings.mode === 'timetable' && !autoUsed;
+    $('finish-score').textContent = scored ? `${sc.pct.toFixed(0)} %` : (autoUsed ? 'Autopilot' : 'Free run');
+    let rows = '<tr><th>Stop</th><th>Accuracy</th><th>Time</th><th>Points</th></tr>';
+    for (const r of sc.rows) {
+      rows += `<tr><td>${r.name}</td><td>${r.missed ? 'missed' : `${Math.abs(r.err).toFixed(1)} m`}</td><td>${r.late === null || r.late === undefined ? '—' : r.late > 30 ? fmtDelta(r.late) : 'on time'}</td><td>${Math.round(r.score.total)}</td></tr>`;
+    }
+    if (sc.ovs) rows += `<tr><td>Overspeed × ${sc.ovs}</td><td></td><td></td><td>−${10 * sc.ovs}</td></tr>`;
+    $('finish-table').innerHTML = rows;
+    const kwh = (st.Ein - st.Eregen) / 3.6e6;
+    $('finish-meta').innerHTML = `Run time <b>${fmtDelta(st.finishedAt).slice(1)}</b> · energy <b>${kwh.toFixed(0)} kWh</b> ${st.odo > 500 ? `(${(kwh * 1000 / (sim.T.M / 1000 * st.odo / 1000)).toFixed(0)} Wh per tonne-km)` : ''}${st.Eregen > 0 ? ` · regenerated <b>${(st.Eregen / 3.6e6).toFixed(0)} kWh</b>` : ''}`;
+    const key = 'best_' + id;
+    const isBest = scored && (log[key] === null || sc.pct > log[key]);
+    $('finish-badge').classList.toggle('show', isBest);
+    if (isBest) log[key] = Math.round(sc.pct);
+    log.runs++; log.km += st.odo / 1000; log.last = scored ? `${Math.round(sc.pct)} %` : 'Unscored'; saveLog();
+    showOv('ov-finish');
+  }
+  function saveLog() { store.set('trainsim_log', log); updateLogUI(); }
+  function updateLogUI() {
+    const b = [log.best_emu, log.best_freight].filter(x => x !== null);
+    $('hdr-best').textContent = b.length ? `${Math.max(...b)} %` : '—';
+    $('hdr-runs').textContent = log.runs;
+    $('log-best-emu').textContent = log.best_emu === null ? '—' : `${log.best_emu} %`;
+    $('log-best-freight').textContent = log.best_freight === null ? '—' : `${log.best_freight} %`;
+    $('log-last').textContent = log.last || '—';
+    $('log-runs').textContent = log.runs;
+    $('log-km').textContent = `${log.km.toFixed(1)} km`;
+    const best = log['best_' + settings.train];
+    $('start-best').textContent = best === null ? '—' : `${best} %`;
+  }
+
+  // ── menu wiring ──
+  function syncMenu() {
+    for (const b of document.querySelectorAll('[data-train]')) b.classList.toggle('active', b.dataset.train === settings.train);
+    for (const b of document.querySelectorAll('[data-mode]')) b.classList.toggle('active', b.dataset.mode === settings.mode);
+    for (const b of document.querySelectorAll('[data-rail]')) b.classList.toggle('active', b.dataset.rail === settings.rail);
+    $('opt-tps').checked = settings.protection; $('opt-sound').checked = settings.sound;
+    $('start-sub').textContent = settings.train === 'emu'
+      ? 'Harbour Street to Summit Park: four stops, one timetable, stop on the mark.'
+      : '2,964 tonnes of grain up the 2.2 % bank to Summit Park Yard. Stop at the board, not past the signal.';
+    store.set('trainsim_settings', settings);
+    updateLogUI();
+  }
+  for (const b of document.querySelectorAll('[data-train]')) b.addEventListener('click', () => { settings.train = b.dataset.train; syncMenu(); newRun(); });
+  for (const b of document.querySelectorAll('[data-mode]')) b.addEventListener('click', () => { settings.mode = b.dataset.mode; syncMenu(); });
+  for (const b of document.querySelectorAll('[data-rail]')) b.addEventListener('click', () => { settings.rail = b.dataset.rail; syncMenu(); });
+  $('opt-tps').addEventListener('change', e => { settings.protection = e.target.checked; syncMenu(); });
+  $('opt-sound').addEventListener('change', e => { settings.sound = e.target.checked; syncMenu(); if (settings.sound) audioInit(); else audioStop(); });
+  $('btn-start').addEventListener('click', startRun);
+  $('btn-resume').addEventListener('click', () => pause(false));
+  $('btn-restart-p').addEventListener('click', startRun);
+  $('btn-menu-p').addEventListener('click', toMenu);
+  $('btn-retry').addEventListener('click', startRun);
+  $('btn-menu-c').addEventListener('click', toMenu);
+  $('btn-again').addEventListener('click', startRun);
+  $('btn-menu-f').addEventListener('click', toMenu);
+  $('btn-pause-bar').addEventListener('click', () => phase === 'run' ? pause(true) : pause(false));
+  $('btn-fs').addEventListener('click', () => { if (document.fullscreenElement) document.exitFullscreen(); else stage.requestFullscreen?.(); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) pause(true); });
+
+  // ── sound ──
+  let actx = null, snd = null;
+  function audioInit() {
+    try {
+      if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)();
+      actx.resume();
+      if (snd) return;
+      const out = actx.createGain(); out.gain.value = 0.9; out.connect(actx.destination);
+      const o1 = actx.createOscillator(), o2 = actx.createOscillator(), f = actx.createBiquadFilter(), g1 = actx.createGain();
+      o1.type = 'sawtooth'; o2.type = 'square'; f.type = 'lowpass'; g1.gain.value = 0;
+      o1.connect(f); o2.connect(f); f.connect(g1); g1.connect(out); o1.start(); o2.start();
+      const buf = actx.createBuffer(1, actx.sampleRate * 2, actx.sampleRate), d = buf.getChannelData(0);
+      for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+      const nz = actx.createBufferSource(); nz.buffer = buf; nz.loop = true;
+      const nf = actx.createBiquadFilter(); nf.type = 'lowpass'; nf.frequency.value = 500;
+      const g2 = actx.createGain(); g2.gain.value = 0; nz.connect(nf); nf.connect(g2); g2.connect(out); nz.start();
+      snd = { o1, o2, f, g1, g2, nf, out };
+    } catch (e) { snd = null; }
+  }
+  function audioStop() { if (snd) { snd.g1.gain.value = 0; snd.g2.gain.value = 0; } }
+  function audioUpdate() {
+    if (!snd || !sim) return;
+    const t = actx.currentTime, st = sim.st, v = Math.abs(st.v), on = settings.sound && phase === 'run';
+    if (sim.isEMU) {
+      const load = (st.Ft + st.Fregen) / sim.T.Fmax;
+      snd.o1.frequency.setTargetAtTime(70 + v * 28, t, 0.1); snd.o2.frequency.setTargetAtTime(35 + v * 14, t, 0.1);
+      snd.f.frequency.setTargetAtTime(900 + v * 40, t, 0.1);
+      snd.g1.gain.setTargetAtTime(on ? 0.012 + load * 0.05 : 0, t, 0.15);
+    } else {
+      const n = Math.max(0, st.handle) / sim.T.notchesP;
+      snd.o1.frequency.setTargetAtTime(32 + st.trac * 26, t, 0.6); snd.o2.frequency.setTargetAtTime(16 + st.trac * 13, t, 0.6);
+      snd.f.frequency.setTargetAtTime(220 + st.trac * 500, t, 0.5);
+      snd.g1.gain.setTargetAtTime(on ? 0.05 + n * 0.05 : 0, t, 0.4);
+    }
+    snd.nf.frequency.setTargetAtTime(300 + v * 25, t, 0.2);
+    snd.g2.gain.setTargetAtTime(on ? Math.min(0.07, v / 40 * 0.07) : 0, t, 0.2);
+  }
+  function horn() {
+    if (!settings.sound || !actx) { flash('<b>♪</b> Horn', 700); return; }
+    const t = actx.currentTime, g = actx.createGain(); g.gain.value = 0.0; g.connect(actx.destination);
+    g.gain.setTargetAtTime(0.06, t, 0.02); g.gain.setTargetAtTime(0, t + 0.9, 0.08);
+    for (const fq of sim.isEMU ? [370, 466] : [311, 370, 494]) { const o = actx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = fq; o.connect(g); o.start(t); o.stop(t + 1.4); }
+  }
+
+  // ════════════════════════════════════════════════════════════════════
+  //  MAIN LOOP
+  // ════════════════════════════════════════════════════════════════════
+  let lastFrame = performance.now();
+  function resize() {
+    const w = stage.clientWidth, h = stage.clientHeight;
+    renderer.setSize(w, h, false);
+    camera.aspect = w / Math.max(1, h); camera.updateProjectionMatrix();
+  }
+  new ResizeObserver(resize).observe(stage);
+  resize();
+  const dbg = { freeCam: false };
+  function frame(now) {
+    requestAnimationFrame(frame);
+    const dt = Math.min(0.1, (now - lastFrame) / 1000); lastFrame = now;
+    if (phase === 'run' && sim) {
+      accum += dt * timeScale;
+      let n = 0;
+      while (accum >= STEP && n < 600) {
+        if (autoOn) autopilot(sim);
+        sim.step(STEP); accum -= STEP; n++;
+        if (sim.st.crashed || sim.st.done) break;
+      }
+      if (n >= 600) accum = 0;
+      handleEvents();
+      if (sim.st.crashed) showCrash();
+      else if (sim.st.done) { finishT += dt; if (finishT > 2.5) showFinish(); }
+    }
+    if (sim) placeTrain(sim);
+    if (!dbg.freeCam) updateCamera();
+    sky.position.copy(camera.position);
+    renderer.render(scene, camera);
+    if (phase !== 'menu') updateHUD();
+    audioUpdate();
+  }
+
+  // ready
+  syncMenu();
+  newRun();
+  updateLogUI();
+  const startBtn = $('btn-start');
+  startBtn.disabled = false; startBtn.textContent = 'Depart ▶';
+  requestAnimationFrame(t => { lastFrame = t; frame(t); });
+
+  // test hook (only with ?debug in the URL)
+  if (new URLSearchParams(location.search).has('debug')) {
+    window.__ts = {
+      THREE, ROUTE, TRAINS, RAIL, G, KMH, STEP, createSim, autopilot, buildTimetable, brakeDecel, adhesion, curveRes, buildTrain,
+      timetable, settings, keys, scene, camera, dbg, frameAt, groundY,
+      get sim() { return sim; }, get phase() { return phase; }, get camMode() { return camMode; }, get timeScale() { return timeScale; },
+      get autoOn() { return autoOn; }, setAuto(v) { autoOn = v; if (v) autoUsed = true; },
+      startRun, toMenu, setHandle, setCam: m => camMode = m,
+    };
+  }
+  </script>
+</body>
+</html>
